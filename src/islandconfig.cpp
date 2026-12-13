@@ -6,31 +6,86 @@
 #include <QDBusConnection>
 #include <QDBusMessage>
 #include <QDBusPendingCall>
-#include <QTimer>
+#include <QtGlobal>
 
 IslandConfig::IslandConfig(QObject *parent)
     : QObject(parent)
 {
-    KConfigGroup group = KSharedConfig::openConfig(QStringLiteral("dynamicislandrc"))
-                             ->group(QStringLiteral("General"));
-
-    m_colorMode = group.readEntry("colorMode", 0);
-    m_customColor = group.readEntry("customColor", QColor(QStringLiteral("#111115")));
-    m_customAccent = group.readEntry("customAccent", QColor(QStringLiteral("#ff6b45")));
-    m_opacity = qBound(0.35, group.readEntry("opacity", 96) / 100.0, 1.0);
-    m_reserveSpace = group.readEntry("reserveSpace", true);
-    m_hasCustomTopGap = group.hasKey("topGap");
-    m_alignTopPanel = group.readEntry("alignTopPanel", true);
-
     auto plasmaConfig = KSharedConfig::openConfig(QStringLiteral("plasma-org.kde.plasma.desktop-appletsrc"));
     m_plasmaWatcher = KConfigWatcher::create(plasmaConfig);
     connect(m_plasmaWatcher.data(), &KConfigWatcher::configChanged, this, [this]() {
         refreshTopPanel();
     });
-    refreshTopPanel();
 
-    const int defaultGap = (m_hasTopPanel && m_alignTopPanel) ? 38 : 26;
-    m_topGap = qBound(0, group.readEntry("topGap", defaultGap), 48);
+    auto selfConfig = KSharedConfig::openConfig(QStringLiteral("dynamicislandrc"));
+    m_selfWatcher = KConfigWatcher::create(selfConfig);
+    connect(m_selfWatcher.data(), &KConfigWatcher::configChanged, this, [this]() {
+        reloadOwnConfig();
+    });
+
+    refreshTopPanel();
+    reloadOwnConfig();
+}
+
+void IslandConfig::reloadOwnConfig()
+{
+    auto config = KSharedConfig::openConfig(QStringLiteral("dynamicislandrc"));
+    config->reparseConfiguration();
+    const KConfigGroup group = config->group(QStringLiteral("General"));
+
+    const int nextMode = qBound(0, group.readEntry("colorMode", 0), 2);
+    const QColor nextColor = group.readEntry("customColor", QColor(QStringLiteral("#111115")));
+    const QColor nextAccent = group.readEntry("customAccent", QColor(QStringLiteral("#ff6b45")));
+    const QColor nextText = group.readEntry("customTextColor", QColor(QStringLiteral("#f5f5f7")));
+    const qreal nextOpacity = qBound(0.35, group.readEntry("opacity", 96) / 100.0, 1.0);
+    const bool nextDarkOutline = group.readEntry("darkOutline", true);
+    const bool envNoHover = qEnvironmentVariableIsSet("DYNAMIC_ISLAND_NO_HOVER");
+    const bool nextHover = envNoHover ? false : group.readEntry("hoverToOpen", true);
+    const bool nextAlign = group.readEntry("alignTopPanel", true);
+
+    m_reserveSpace = group.readEntry("reserveSpace", true);
+    m_hasCustomTopGap = group.hasKey("topGap");
+    const int defaultGap = (m_hasTopPanel && nextAlign) ? 38 : 26;
+    const int nextGap = qBound(0, group.readEntry("topGap", defaultGap), 48);
+
+    const bool nextHud = group.readEntry("hudEnabled", true);
+    const bool nextTimer = group.readEntry("timerEnabled", true);
+    const bool nextAlerts = group.readEntry("systemAlertsEnabled", true);
+
+    const bool appChanged = (m_colorMode != nextMode || m_customColor != nextColor
+                             || m_customAccent != nextAccent || m_customTextColor != nextText
+                             || !qFuzzyCompare(m_opacity, nextOpacity)
+                             || m_darkOutline != nextDarkOutline);
+    m_colorMode = nextMode;
+    m_customColor = nextColor;
+    m_customAccent = nextAccent;
+    m_customTextColor = nextText;
+    m_opacity = nextOpacity;
+    m_darkOutline = nextDarkOutline;
+    if (appChanged) {
+        Q_EMIT appearanceChanged();
+    }
+
+    if (m_hoverToOpen != nextHover) {
+        m_hoverToOpen = nextHover;
+        Q_EMIT hoverToOpenChanged();
+    }
+    if (m_alignTopPanel != nextAlign) {
+        m_alignTopPanel = nextAlign;
+        Q_EMIT alignTopPanelChanged();
+    }
+    if (m_topGap != nextGap) {
+        m_topGap = nextGap;
+        Q_EMIT topGapChanged();
+    }
+
+    const bool actChanged = (m_hudEnabled != nextHud || m_timerEnabled != nextTimer || m_systemAlertsEnabled != nextAlerts);
+    m_hudEnabled = nextHud;
+    m_timerEnabled = nextTimer;
+    m_systemAlertsEnabled = nextAlerts;
+    if (actChanged) {
+        Q_EMIT activitiesChanged();
+    }
 }
 
 void IslandConfig::refreshTopPanel()
@@ -95,22 +150,139 @@ void IslandConfig::syncTopPanels(bool align)
     QDBusConnection::sessionBus().asyncCall(msg);
 }
 
+static void saveEntry(const char *key, const QVariant &value)
+{
+    KConfigGroup group = KSharedConfig::openConfig(QStringLiteral("dynamicislandrc"))
+                             ->group(QStringLiteral("General"));
+    group.writeEntry(key, value);
+    group.syncNow();
+}
+
+void IslandConfig::setColorMode(int mode)
+{
+    const int clamped = qBound(0, mode, 2);
+    if (m_colorMode == clamped) {
+        return;
+    }
+    m_colorMode = clamped;
+    saveEntry("colorMode", m_colorMode);
+    Q_EMIT appearanceChanged();
+}
+
+static QColor parseHexColor(const QString &raw)
+{
+    QString s = raw.trimmed();
+    if (!s.startsWith(QLatin1Char('#'))) {
+        s.prepend(QLatin1Char('#'));
+    }
+    if (s.size() != 7 && s.size() != 9) {
+        return {};
+    }
+    return QColor::fromString(s);
+}
+
+void IslandConfig::setCustomColor(const QColor &color)
+{
+    if (!color.isValid() || m_customColor == color) {
+        return;
+    }
+    m_customColor = color;
+    saveEntry("customColor", m_customColor.name(QColor::HexRgb));
+    Q_EMIT appearanceChanged();
+}
+
+void IslandConfig::setCustomAccent(const QColor &color)
+{
+    if (!color.isValid() || m_customAccent == color) {
+        return;
+    }
+    m_customAccent = color;
+    saveEntry("customAccent", m_customAccent.name(QColor::HexRgb));
+    Q_EMIT appearanceChanged();
+}
+
+void IslandConfig::setCustomTextColor(const QColor &color)
+{
+    if (!color.isValid() || m_customTextColor == color) {
+        return;
+    }
+    m_customTextColor = color;
+    saveEntry("customTextColor", m_customTextColor.name(QColor::HexRgb));
+    Q_EMIT appearanceChanged();
+}
+
+bool IslandConfig::setCustomColorHex(const QString &hex)
+{
+    const QColor c = parseHexColor(hex);
+    if (!c.isValid()) {
+        return false;
+    }
+    setCustomColor(c);
+    return true;
+}
+
+bool IslandConfig::setCustomAccentHex(const QString &hex)
+{
+    const QColor c = parseHexColor(hex);
+    if (!c.isValid()) {
+        return false;
+    }
+    setCustomAccent(c);
+    return true;
+}
+
+bool IslandConfig::setCustomTextColorHex(const QString &hex)
+{
+    const QColor c = parseHexColor(hex);
+    if (!c.isValid()) {
+        return false;
+    }
+    setCustomTextColor(c);
+    return true;
+}
+
+void IslandConfig::setOpacity(qreal opacity)
+{
+    const qreal clamped = qBound(0.35, opacity, 1.0);
+    if (qFuzzyCompare(m_opacity, clamped)) {
+        return;
+    }
+    m_opacity = clamped;
+    saveEntry("opacity", qRound(m_opacity * 100.0));
+    Q_EMIT appearanceChanged();
+}
+
+void IslandConfig::setDarkOutline(bool enabled)
+{
+    if (m_darkOutline == enabled) {
+        return;
+    }
+    m_darkOutline = enabled;
+    saveEntry("darkOutline", m_darkOutline);
+    Q_EMIT appearanceChanged();
+}
+
+void IslandConfig::setHoverToOpen(bool enabled)
+{
+    if (m_hoverToOpen == enabled) {
+        return;
+    }
+    m_hoverToOpen = enabled;
+    saveEntry("hoverToOpen", m_hoverToOpen);
+    Q_EMIT hoverToOpenChanged();
+}
+
 void IslandConfig::setAlignTopPanel(bool align)
 {
     if (m_alignTopPanel == align) {
         return;
     }
     m_alignTopPanel = align;
-
-    KConfigGroup group = KSharedConfig::openConfig(QStringLiteral("dynamicislandrc"))
-                             ->group(QStringLiteral("General"));
-    group.writeEntry("alignTopPanel", m_alignTopPanel);
-    group.syncNow();
+    saveEntry("alignTopPanel", m_alignTopPanel);
 
     if (m_hasTopPanel) {
         syncTopPanels(m_alignTopPanel);
     }
-
     Q_EMIT alignTopPanelChanged();
 }
 
@@ -122,11 +294,36 @@ void IslandConfig::setTopGap(int gap)
     }
     m_topGap = clamped;
     m_hasCustomTopGap = true;
-
-    KConfigGroup group = KSharedConfig::openConfig(QStringLiteral("dynamicislandrc"))
-                             ->group(QStringLiteral("General"));
-    group.writeEntry("topGap", m_topGap);
-    group.syncNow();
-
+    saveEntry("topGap", m_topGap);
     Q_EMIT topGapChanged();
+}
+
+void IslandConfig::setHudEnabled(bool enabled)
+{
+    if (m_hudEnabled == enabled) {
+        return;
+    }
+    m_hudEnabled = enabled;
+    saveEntry("hudEnabled", m_hudEnabled);
+    Q_EMIT activitiesChanged();
+}
+
+void IslandConfig::setTimerEnabled(bool enabled)
+{
+    if (m_timerEnabled == enabled) {
+        return;
+    }
+    m_timerEnabled = enabled;
+    saveEntry("timerEnabled", m_timerEnabled);
+    Q_EMIT activitiesChanged();
+}
+
+void IslandConfig::setSystemAlertsEnabled(bool enabled)
+{
+    if (m_systemAlertsEnabled == enabled) {
+        return;
+    }
+    m_systemAlertsEnabled = enabled;
+    saveEntry("systemAlertsEnabled", m_systemAlertsEnabled);
+    Q_EMIT activitiesChanged();
 }

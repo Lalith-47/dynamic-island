@@ -8,6 +8,7 @@ Item {
     property real to: 100
     property real value: 0
     property real stepSize: 1
+    property real wheelStep: 5
     property color accentColor: "white"
     property color textColor: "white"
 
@@ -54,6 +55,19 @@ Item {
         cursorShape: Qt.PointingHandCursor
         onPressed: mouse => setFromX(mouse.x)
         onPositionChanged: mouse => { if (pressed) setFromX(mouse.x); }
+        onWheel: wheel => {
+            const dy = wheel.angleDelta.y !== 0 ? wheel.angleDelta.y : wheel.pixelDelta.y;
+            if (dy === 0) {
+                return;
+            }
+            const step = root.wheelStep > 0 ? root.wheelStep : Math.max(1, root.stepSize);
+            const next = Math.max(root.from, Math.min(root.to, root.value + (dy > 0 ? step : -step)));
+            if (next !== root.value) {
+                root.value = next;
+                root.moved();
+            }
+            wheel.accepted = true;
+        }
     }
 
     function ratio() {

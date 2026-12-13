@@ -19,10 +19,13 @@ endif()
 
 add_executable(dynamic-island
     src/main.cpp
+    src/audiomonitor.cpp
+    src/brightnessmonitor.cpp
     src/islandconfig.cpp
     src/islandscreen.cpp
     src/mpriscontroller.cpp
     src/sessioncontroller.cpp
+    src/systemmonitor.cpp
     src/volumemonitor.cpp
     src/wallpapercolor.cpp
 )

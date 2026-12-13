@@ -3,8 +3,10 @@ import QtQuick
 import QtQuick.Layouts
 import org.kde.kirigami as Kirigami
 
-// Compact expanded liquid-island content: spinning circular cover art,
-// marquee title, date, progress bar, transport controls, and volume.
+// Compact expanded liquid-island content:
+// Page 0: Media (clickable spinning art, multi-player switcher, scrubber, transport, volume, session actions)
+// Page 1: Quick Timer (presets, live countdown, +/- 1m)
+// Page 2: Settings (Gap & Look + Section 3 Live Activities toggles)
 Item {
     id: root
 
@@ -12,20 +14,55 @@ Item {
     required property var volume
     required property var session
     required property var config
+    required property var timerModel
 
     property color textColor: "#f5f5f7"
     property color accentColor: Kirigami.Theme.highlightColor
-    property bool settingsOpen: false
-    readonly property bool interacting: volumeSlider.pressed || gapSlider.pressed || progressMouse.pressed
+    // 0 = Media, 1 = Timer, 2 = Settings
+    property int activePage: 0
+    property int settingsTab: 0
+    // 0 = Background, 1 = Accent, 2 = Font
+    property int colorTarget: 0
+    readonly property bool needsKeyboard: activePage === 2 && settingsTab === 0 && config.colorMode === 2
+    readonly property bool interacting: volumeSlider.pressed || gapSlider.pressed
+                                      || opacitySlider.pressed || progressMouse.pressed
+                                      || hueMouse.pressed || hexInput.activeFocus
 
     signal sessionActionTriggered
+    signal collapseRequested
 
     onVisibleChanged: {
         if (!visible) {
-            settingsOpen = false;
+            activePage = 0;
         }
     }
 
+    Connections {
+        target: root.config
+        function onActivitiesChanged() {
+            if (!root.config.timerEnabled && root.activePage === 1) {
+                root.activePage = 0;
+            }
+        }
+    }
+
+    // Scroll wheel anywhere on the media card (outside the seek bar & sliders)
+    // adjusts system volume smoothly.
+    MouseArea {
+        anchors.fill: parent
+        z: -1
+        enabled: root.activePage === 0
+        acceptedButtons: Qt.NoButton
+        onWheel: wheel => {
+            const dy = wheel.angleDelta.y !== 0 ? wheel.angleDelta.y : wheel.pixelDelta.y;
+            if (dy !== 0) {
+                root.volume.setVolume(root.volume.volume + (dy > 0 ? 5 : -5));
+                wheel.accepted = true;
+            }
+        }
+    }
+
+    // ---------- Page 0: Media Player ----------
     RowLayout {
         id: mediaView
         anchors.fill: parent
@@ -34,20 +71,22 @@ Item {
         anchors.topMargin: 10
         anchors.bottomMargin: 12
         spacing: 12
-        opacity: root.settingsOpen ? 0.0 : 1.0
+        opacity: root.activePage === 0 ? 1.0 : 0.0
         visible: opacity > 0.01
 
         Behavior on opacity { NumberAnimation { duration: 150; easing.type: Easing.OutCubic } }
 
-        // ---------- spinning circular cover ----------
+        // Clicking spinning circular cover raises/focuses the playing window
         Item {
             id: artFrame
             Layout.preferredWidth: 76
             Layout.preferredHeight: 76
-            Layout.topMargin: 14
+            Layout.topMargin: 16
             Layout.alignment: Qt.AlignVCenter
 
             property real angle: 0
+            scale: artMouse.pressed ? 0.94 : (artMouse.containsMouse && root.player.hasPlayer ? 1.04 : 1.0)
+            Behavior on scale { NumberAnimation { duration: 120; easing.type: Easing.OutCubic } }
 
             Image {
                 id: coverImage
@@ -75,7 +114,16 @@ Item {
                     if (coverImage.status === Image.Ready) {
                         ctx.translate(width / 2, height / 2);
                         ctx.rotate(artFrame.angle * Math.PI / 180);
-                        ctx.drawImage(coverImage, -width / 2, -height / 2, width, height);
+                        const iw = coverImage.implicitWidth;
+                        const ih = coverImage.implicitHeight;
+                        if (iw > 0 && ih > 0) {
+                            const scale = Math.max(width / iw, height / ih);
+                            const dw = iw * scale;
+                            const dh = ih * scale;
+                            ctx.drawImage(coverImage, -dw / 2, -dh / 2, dw, dh);
+                        } else {
+                            ctx.drawImage(coverImage, -width / 2, -height / 2, width, height);
+                        }
                     } else {
                         ctx.fillStyle = Qt.rgba(root.accentColor.r, root.accentColor.g, root.accentColor.b, 0.30);
                         ctx.fill();
@@ -89,7 +137,9 @@ Item {
                 radius: width / 2
                 color: "transparent"
                 border.width: 1
-                border.color: Qt.rgba(root.textColor.r, root.textColor.g, root.textColor.b, 0.12)
+                border.color: (artMouse.containsMouse && root.player.hasPlayer)
+                              ? root.accentColor
+                              : Qt.rgba(root.textColor.r, root.textColor.g, root.textColor.b, 0.14)
             }
 
             Kirigami.Icon {
@@ -101,9 +151,21 @@ Item {
                 visible: coverImage.status !== Image.Ready
             }
 
+            MouseArea {
+                id: artMouse
+                anchors.fill: parent
+                hoverEnabled: true
+                enabled: root.player.hasPlayer
+                cursorShape: enabled ? Qt.PointingHandCursor : Qt.ArrowCursor
+                onClicked: {
+                    root.player.focusActivePlayer();
+                    root.collapseRequested();
+                }
+            }
+
             Timer {
                 interval: 40
-                running: root.visible && root.opacity > 0.01
+                running: root.visible && mediaView.visible
                 repeat: true
                 onTriggered: {
                     artFrame.angle = (artFrame.angle + (root.player.playing ? 1.6 : 0.55)) % 360;
@@ -112,7 +174,7 @@ Item {
             }
         }
 
-        // ---------- media info & controls ----------
+        // Media info & controls
         ColumnLayout {
             Layout.fillWidth: true
             Layout.fillHeight: true
@@ -149,7 +211,7 @@ Item {
                         }
 
                         SequentialAnimation on x {
-                            running: root.visible && titleText.overflow > 0.5
+                            running: root.visible && mediaView.visible && titleText.overflow > 0.5
                             loops: Animation.Infinite
                             PauseAnimation { duration: 1200 }
                             NumberAnimation {
@@ -210,15 +272,50 @@ Item {
                 }
             }
 
-            Text {
+            // Artist + optional multi-player switcher chip
+            RowLayout {
                 Layout.fillWidth: true
-                text: root.player.artist !== "" ? root.player.artist
-                      : (root.player.hasPlayer ? "" : qsTr("Play something to see it here"))
-                color: root.accentColor
-                font.pixelSize: 11
-                elide: Text.ElideRight
-                maximumLineCount: 1
-                visible: text !== ""
+                spacing: 6
+
+                Text {
+                    Layout.fillWidth: true
+                    text: root.player.artist !== "" ? root.player.artist
+                          : (root.player.hasPlayer ? "" : qsTr("Play something to see it here"))
+                    color: root.accentColor
+                    font.pixelSize: 11
+                    elide: Text.ElideRight
+                    maximumLineCount: 1
+                }
+
+                Rectangle {
+                    id: playerSwitcher
+                    visible: root.player.players.length > 1
+                    implicitWidth: switcherText.implicitWidth + 12
+                    implicitHeight: 16
+                    radius: 8
+                    color: switcherMouse.containsMouse
+                           ? Qt.rgba(root.accentColor.r, root.accentColor.g, root.accentColor.b, 0.25)
+                           : Qt.rgba(root.textColor.r, root.textColor.g, root.textColor.b, 0.08)
+                    border.width: 1
+                    border.color: Qt.rgba(root.textColor.r, root.textColor.g, root.textColor.b, 0.14)
+
+                    Text {
+                        id: switcherText
+                        anchors.centerIn: parent
+                        text: "⇄ " + root.player.activePlayerName
+                        color: root.textColor
+                        font.pixelSize: 9
+                        font.bold: true
+                    }
+
+                    MouseArea {
+                        id: switcherMouse
+                        anchors.fill: parent
+                        hoverEnabled: true
+                        cursorShape: Qt.PointingHandCursor
+                        onClicked: root.player.cyclePlayer()
+                    }
+                }
             }
 
             Item { Layout.fillHeight: true }
@@ -249,7 +346,6 @@ Item {
                         color: Qt.rgba(root.textColor.r, root.textColor.g, root.textColor.b, 0.18)
                     }
 
-                    // Hover ghost preview fill
                     Rectangle {
                         height: parent.height
                         width: parent.width * progressContainer.hoverRatio
@@ -258,7 +354,6 @@ Item {
                         visible: progressMouse.containsMouse && !progressMouse.pressed && progressContainer.seekEnabled
                     }
 
-                    // Active playback / scrub fill
                     Rectangle {
                         height: parent.height
                         width: parent.width * progressContainer.displayedRatio
@@ -266,12 +361,11 @@ Item {
                         color: progressContainer.active && progressContainer.seekEnabled ? root.accentColor : root.textColor
                         Behavior on width {
                             enabled: !progressMouse.pressed
-                            NumberAnimation { duration: 220 }
+                            NumberAnimation { duration: 55 }
                         }
                     }
                 }
 
-                // Scrubber thumb knob
                 Rectangle {
                     id: progressThumb
                     width: 11
@@ -289,7 +383,6 @@ Item {
                     Behavior on scale { NumberAnimation { duration: 120; easing.type: Easing.OutCubic } }
                 }
 
-                // Floating preview timestamp above cursor/thumb
                 Rectangle {
                     id: previewPill
                     readonly property real previewRatio: progressMouse.pressed ? progressContainer.scrubRatio : progressContainer.hoverRatio
@@ -446,27 +539,27 @@ Item {
         }
     }
 
-    // ---------- inline top-gap settings panel ----------
+    // ---------- Page 1: Quick Timer ----------
     ColumnLayout {
-        id: settingsView
+        id: timerView
         anchors.fill: parent
         anchors.leftMargin: 16
         anchors.rightMargin: 16
         anchors.topMargin: 10
         anchors.bottomMargin: 12
-        spacing: 8
-        opacity: root.settingsOpen ? 1.0 : 0.0
+        spacing: 6
+        opacity: root.activePage === 1 ? 1.0 : 0.0
         visible: opacity > 0.01
 
         Behavior on opacity { NumberAnimation { duration: 150; easing.type: Easing.OutCubic } }
 
         RowLayout {
             Layout.fillWidth: true
-            Layout.leftMargin: 24
+            Layout.leftMargin: 52
             spacing: 8
 
             Text {
-                text: qsTr("Window Top Gap")
+                text: qsTr("Quick Timer")
                 color: root.textColor
                 font.pixelSize: 13
                 font.bold: true
@@ -474,124 +567,109 @@ Item {
             }
 
             Text {
-                text: root.config.topGap + " px"
-                color: root.accentColor
-                font.pixelSize: 12
-                font.bold: true
-                font.family: "monospace"
+                text: root.timerModel.running ? qsTr("Running") : (root.timerModel.remainingSeconds > 0 ? qsTr("Paused") : qsTr("Ready"))
+                color: root.timerModel.running ? root.accentColor : Qt.rgba(root.textColor.r, root.textColor.g, root.textColor.b, 0.55)
+                font.pixelSize: 11
+                font.bold: root.timerModel.running
             }
-        }
-
-        Text {
-            Layout.fillWidth: true
-            Layout.leftMargin: 24
-            text: root.config.hasTopPanel && root.config.alignTopPanel
-                  ? qsTr("All top panels (34 px) share this gap above windows")
-                  : qsTr("Space reserved above maximized windows (0 px = no gap)")
-            color: Qt.rgba(root.textColor.r, root.textColor.g, root.textColor.b, 0.58)
-            font.pixelSize: 11
-            elide: Text.ElideRight
         }
 
         Item { Layout.fillHeight: true }
 
         RowLayout {
-            Layout.fillWidth: true
-            spacing: 8
+            Layout.alignment: Qt.AlignHCenter
+            spacing: 12
+
+            Rectangle {
+                implicitWidth: 32
+                implicitHeight: 24
+                radius: 12
+                color: minusMouse.containsMouse ? Qt.rgba(root.textColor.r, root.textColor.g, root.textColor.b, 0.14)
+                                                : Qt.rgba(root.textColor.r, root.textColor.g, root.textColor.b, 0.07)
+                Text {
+                    anchors.centerIn: parent
+                    text: "-1m"
+                    color: root.textColor
+                    font.pixelSize: 10
+                    font.bold: true
+                }
+                MouseArea {
+                    id: minusMouse
+                    anchors.fill: parent
+                    hoverEnabled: true
+                    cursorShape: Qt.PointingHandCursor
+                    onClicked: root.timerModel.adjustSeconds(-60)
+                }
+            }
 
             Text {
-                text: "0"
-                color: Qt.rgba(root.textColor.r, root.textColor.g, root.textColor.b, 0.55)
-                font.pixelSize: 10
+                text: root.timerModel.formatted
+                color: root.timerModel.running ? root.accentColor : root.textColor
+                font.pixelSize: 28
+                font.bold: true
                 font.family: "monospace"
             }
 
-            Slider {
-                id: gapSlider
-                Layout.fillWidth: true
-                from: 0
-                to: 48
-                stepSize: 1
-                value: root.config.topGap
-                accentColor: root.accentColor
-                textColor: root.textColor
-                onMoved: root.config.topGap = Math.round(value)
-            }
-
-            Text {
-                text: "48"
-                color: Qt.rgba(root.textColor.r, root.textColor.g, root.textColor.b, 0.55)
-                font.pixelSize: 10
-                font.family: "monospace"
+            Rectangle {
+                implicitWidth: 32
+                implicitHeight: 24
+                radius: 12
+                color: plusMouse.containsMouse ? Qt.rgba(root.textColor.r, root.textColor.g, root.textColor.b, 0.14)
+                                               : Qt.rgba(root.textColor.r, root.textColor.g, root.textColor.b, 0.07)
+                Text {
+                    anchors.centerIn: parent
+                    text: "+1m"
+                    color: root.textColor
+                    font.pixelSize: 10
+                    font.bold: true
+                }
+                MouseArea {
+                    id: plusMouse
+                    anchors.fill: parent
+                    hoverEnabled: true
+                    cursorShape: Qt.PointingHandCursor
+                    onClicked: root.timerModel.adjustSeconds(60)
+                }
             }
         }
 
         RowLayout {
             Layout.alignment: Qt.AlignHCenter
-            spacing: 6
+            spacing: 8
 
-            Rectangle {
-                id: alignChip
-                visible: root.config.hasTopPanel
-                readonly property bool active: root.config.alignTopPanel
+            IconButton {
+                size: 30
+                primary: true
+                source: root.timerModel.running ? "chronometer-pause" : "chronometer-start"
+                text: root.timerModel.running ? qsTr("Pause") : qsTr("Start")
+                accentColor: root.accentColor
+                textColor: root.textColor
+                onClicked: root.timerModel.toggle()
+            }
 
-                implicitWidth: alignText.implicitWidth + 14
-                implicitHeight: 22
-                radius: 11
-                color: active
-                       ? Qt.rgba(root.accentColor.r, root.accentColor.g, root.accentColor.b, 0.25)
-                       : (alignMouse.containsMouse
-                          ? Qt.rgba(root.textColor.r, root.textColor.g, root.textColor.b, 0.12)
-                          : Qt.rgba(root.textColor.r, root.textColor.g, root.textColor.b, 0.06))
-                border.width: 1
-                border.color: active
-                              ? Qt.rgba(root.accentColor.r, root.accentColor.g, root.accentColor.b, 0.55)
-                              : Qt.rgba(root.textColor.r, root.textColor.g, root.textColor.b, 0.10)
-
-                Text {
-                    id: alignText
-                    anchors.centerIn: parent
-                    text: qsTr("Align Panel")
-                    color: alignChip.active ? root.accentColor : Qt.rgba(root.textColor.r, root.textColor.g, root.textColor.b, 0.82)
-                    font.pixelSize: 10
-                    font.bold: alignChip.active
-                }
-
-                MouseArea {
-                    id: alignMouse
-                    anchors.fill: parent
-                    hoverEnabled: true
-                    cursorShape: Qt.PointingHandCursor
-                    onClicked: root.config.alignTopPanel = !root.config.alignTopPanel
-                }
+            IconButton {
+                size: 28
+                source: "chronometer-reset"
+                text: qsTr("Reset")
+                accentColor: root.accentColor
+                textColor: root.textColor
+                onClicked: root.timerModel.reset()
             }
 
             Repeater {
-                model: (root.config.hasTopPanel && root.config.alignTopPanel)
-                       ? [
-                           { label: qsTr("Touch (34)"), value: 34 },
-                           { label: qsTr("Subtle (38)"), value: 38 },
-                           { label: qsTr("Medium (42)"), value: 42 },
-                           { label: qsTr("Airy (46)"), value: 46 }
-                       ]
-                       : [
-                           { label: qsTr("Flush (0)"), value: 0 },
-                           { label: qsTr("Tight (20)"), value: 20 },
-                           { label: qsTr("Subtle (26)"), value: 26 },
-                           { label: qsTr("Island (34)"), value: 34 }
-                       ]
+                model: [1, 5, 15, 25]
 
                 delegate: Rectangle {
-                    id: presetChip
-                    required property var modelData
-                    readonly property bool active: root.config.topGap === modelData.value
+                    id: minChip
+                    required property int modelData
+                    readonly property bool active: !root.timerModel.running && root.timerModel.totalSeconds === modelData * 60
 
-                    implicitWidth: presetText.implicitWidth + 14
+                    implicitWidth: minLabel.implicitWidth + 12
                     implicitHeight: 22
                     radius: 11
                     color: active
                            ? Qt.rgba(root.accentColor.r, root.accentColor.g, root.accentColor.b, 0.25)
-                           : (presetMouse.containsMouse
+                           : (minMouse.containsMouse
                               ? Qt.rgba(root.textColor.r, root.textColor.g, root.textColor.b, 0.12)
                               : Qt.rgba(root.textColor.r, root.textColor.g, root.textColor.b, 0.06))
                     border.width: 1
@@ -600,20 +678,20 @@ Item {
                                   : Qt.rgba(root.textColor.r, root.textColor.g, root.textColor.b, 0.10)
 
                     Text {
-                        id: presetText
+                        id: minLabel
                         anchors.centerIn: parent
-                        text: presetChip.modelData.label
-                        color: presetChip.active ? root.accentColor : Qt.rgba(root.textColor.r, root.textColor.g, root.textColor.b, 0.82)
+                        text: minChip.modelData + "m"
+                        color: minChip.active ? root.accentColor : Qt.rgba(root.textColor.r, root.textColor.g, root.textColor.b, 0.85)
                         font.pixelSize: 10
-                        font.bold: presetChip.active
+                        font.bold: minChip.active
                     }
 
                     MouseArea {
-                        id: presetMouse
+                        id: minMouse
                         anchors.fill: parent
                         hoverEnabled: true
                         cursorShape: Qt.PointingHandCursor
-                        onClicked: root.config.topGap = presetChip.modelData.value
+                        onClicked: root.timerModel.setMinutes(minChip.modelData)
                     }
                 }
             }
@@ -622,24 +700,692 @@ Item {
         Item { Layout.fillHeight: true }
     }
 
-    // ---------- upper-left settings gear button ----------
+    // ---------- Page 2: Settings (Gap & Look + Section 3 Activities) ----------
+    ColumnLayout {
+        id: settingsView
+        anchors.fill: parent
+        anchors.leftMargin: 16
+        anchors.rightMargin: 16
+        anchors.topMargin: 8
+        anchors.bottomMargin: 10
+        spacing: 6
+        opacity: root.activePage === 2 ? 1.0 : 0.0
+        visible: opacity > 0.01
+
+        Behavior on opacity { NumberAnimation { duration: 150; easing.type: Easing.OutCubic } }
+
+        // Segmented sub-tab header
+        RowLayout {
+            Layout.fillWidth: true
+            Layout.leftMargin: 52
+            spacing: 6
+
+            Repeater {
+                model: [
+                    { label: qsTr("Gap & Look"), idx: 0 },
+                    { label: qsTr("Activities"), idx: 1 }
+                ]
+
+                delegate: Rectangle {
+                    id: tabChip
+                    required property var modelData
+                    readonly property bool active: root.settingsTab === modelData.idx
+
+                    implicitWidth: tabText.implicitWidth + 14
+                    implicitHeight: 22
+                    radius: 11
+                    color: active
+                           ? Qt.rgba(root.accentColor.r, root.accentColor.g, root.accentColor.b, 0.25)
+                           : (tabMouse.containsMouse
+                              ? Qt.rgba(root.textColor.r, root.textColor.g, root.textColor.b, 0.12)
+                              : Qt.rgba(root.textColor.r, root.textColor.g, root.textColor.b, 0.05))
+                    border.width: 1
+                    border.color: active
+                                  ? Qt.rgba(root.accentColor.r, root.accentColor.g, root.accentColor.b, 0.55)
+                                  : Qt.rgba(root.textColor.r, root.textColor.g, root.textColor.b, 0.10)
+
+                    Text {
+                        id: tabText
+                        anchors.centerIn: parent
+                        text: tabChip.modelData.label
+                        color: tabChip.active ? root.accentColor : Qt.rgba(root.textColor.r, root.textColor.g, root.textColor.b, 0.80)
+                        font.pixelSize: 11
+                        font.bold: tabChip.active
+                    }
+
+                    MouseArea {
+                        id: tabMouse
+                        anchors.fill: parent
+                        hoverEnabled: true
+                        cursorShape: Qt.PointingHandCursor
+                        onClicked: root.settingsTab = tabChip.modelData.idx
+                    }
+                }
+            }
+
+            Item { Layout.fillWidth: true }
+
+            Text {
+                visible: root.settingsTab === 0
+                text: root.config.topGap + " px"
+                color: root.accentColor
+                font.pixelSize: 11
+                font.bold: true
+                font.family: "monospace"
+            }
+        }
+
+        // Sub-tab 0: Gap, Theme, Outline, Opacity, Hover, Custom Hex Picker
+        ColumnLayout {
+            Layout.fillWidth: true
+            Layout.fillHeight: true
+            spacing: 4
+            visible: root.settingsTab === 0
+
+            RowLayout {
+                Layout.fillWidth: true
+                spacing: 8
+
+                Text {
+                    text: qsTr("Gap")
+                    color: Qt.rgba(root.textColor.r, root.textColor.g, root.textColor.b, 0.65)
+                    font.pixelSize: 10
+                    Layout.preferredWidth: 38
+                }
+
+                Slider {
+                    id: gapSlider
+                    Layout.fillWidth: true
+                    from: 0
+                    to: 48
+                    stepSize: 1
+                    wheelStep: 1
+                    value: root.config.topGap
+                    accentColor: root.accentColor
+                    textColor: root.textColor
+                    onMoved: root.config.topGap = Math.round(value)
+                }
+
+                Rectangle {
+                    id: alignChip
+                    visible: root.config.hasTopPanel
+                    readonly property bool active: root.config.alignTopPanel
+
+                    implicitWidth: alignText.implicitWidth + 10
+                    implicitHeight: 20
+                    radius: 10
+                    color: active
+                           ? Qt.rgba(root.accentColor.r, root.accentColor.g, root.accentColor.b, 0.25)
+                           : Qt.rgba(root.textColor.r, root.textColor.g, root.textColor.b, 0.06)
+                    border.width: 1
+                    border.color: active
+                                  ? Qt.rgba(root.accentColor.r, root.accentColor.g, root.accentColor.b, 0.55)
+                                  : Qt.rgba(root.textColor.r, root.textColor.g, root.textColor.b, 0.12)
+
+                    Text {
+                        id: alignText
+                        anchors.centerIn: parent
+                        text: qsTr("Align Panel")
+                        color: alignChip.active ? root.accentColor : Qt.rgba(root.textColor.r, root.textColor.g, root.textColor.b, 0.80)
+                        font.pixelSize: 10
+                        font.bold: alignChip.active
+                    }
+
+                    MouseArea {
+                        anchors.fill: parent
+                        cursorShape: Qt.PointingHandCursor
+                        onClicked: root.config.alignTopPanel = !root.config.alignTopPanel
+                    }
+                }
+            }
+
+            RowLayout {
+                Layout.alignment: Qt.AlignHCenter
+                spacing: 6
+
+                Repeater {
+                    model: (root.config.hasTopPanel && root.config.alignTopPanel)
+                           ? [
+                               { label: qsTr("Touch (34)"), value: 34 },
+                               { label: qsTr("Subtle (38)"), value: 38 },
+                               { label: qsTr("Medium (42)"), value: 42 },
+                               { label: qsTr("Airy (46)"), value: 46 }
+                           ]
+                           : [
+                               { label: qsTr("Flush (0)"), value: 0 },
+                               { label: qsTr("Tight (20)"), value: 20 },
+                               { label: qsTr("Subtle (26)"), value: 26 },
+                               { label: qsTr("Island (34)"), value: 34 }
+                           ]
+
+                    delegate: Rectangle {
+                        id: presetChip
+                        required property var modelData
+                        readonly property bool active: root.config.topGap === modelData.value
+
+                        implicitWidth: presetText.implicitWidth + 12
+                        implicitHeight: 20
+                        radius: 10
+                        color: active
+                               ? Qt.rgba(root.accentColor.r, root.accentColor.g, root.accentColor.b, 0.25)
+                               : (presetMouse.containsMouse
+                                  ? Qt.rgba(root.textColor.r, root.textColor.g, root.textColor.b, 0.12)
+                                  : Qt.rgba(root.textColor.r, root.textColor.g, root.textColor.b, 0.06))
+                        border.width: 1
+                        border.color: active
+                                      ? Qt.rgba(root.accentColor.r, root.accentColor.g, root.accentColor.b, 0.55)
+                                      : Qt.rgba(root.textColor.r, root.textColor.g, root.textColor.b, 0.10)
+
+                        Text {
+                            id: presetText
+                            anchors.centerIn: parent
+                            text: presetChip.modelData.label
+                            color: presetChip.active ? root.accentColor : Qt.rgba(root.textColor.r, root.textColor.g, root.textColor.b, 0.82)
+                            font.pixelSize: 10
+                            font.bold: presetChip.active
+                        }
+
+                        MouseArea {
+                            id: presetMouse
+                            anchors.fill: parent
+                            hoverEnabled: true
+                            cursorShape: Qt.PointingHandCursor
+                            onClicked: root.config.topGap = presetChip.modelData.value
+                        }
+                    }
+                }
+            }
+
+            // Theme, Hover-to-open, Opacity row
+            RowLayout {
+                Layout.fillWidth: true
+                spacing: 6
+
+                Repeater {
+                    model: [
+                        { label: qsTr("Dark"), mode: 0 },
+                        { label: qsTr("Wall"), mode: 1 },
+                        { label: qsTr("Custom"), mode: 2 }
+                    ]
+
+                    delegate: Rectangle {
+                        id: modeChip
+                        required property var modelData
+                        readonly property bool active: root.config.colorMode === modelData.mode
+
+                        implicitWidth: modeText.implicitWidth + 10
+                        implicitHeight: 20
+                        radius: 10
+                        color: active
+                               ? Qt.rgba(root.accentColor.r, root.accentColor.g, root.accentColor.b, 0.25)
+                               : Qt.rgba(root.textColor.r, root.textColor.g, root.textColor.b, 0.06)
+                        border.width: 1
+                        border.color: active
+                                      ? Qt.rgba(root.accentColor.r, root.accentColor.g, root.accentColor.b, 0.55)
+                                      : Qt.rgba(root.textColor.r, root.textColor.g, root.textColor.b, 0.10)
+
+                        Text {
+                            id: modeText
+                            anchors.centerIn: parent
+                            text: modeChip.modelData.label
+                            color: modeChip.active ? root.accentColor : Qt.rgba(root.textColor.r, root.textColor.g, root.textColor.b, 0.80)
+                            font.pixelSize: 10
+                            font.bold: modeChip.active
+                        }
+
+                        MouseArea {
+                            anchors.fill: parent
+                            cursorShape: Qt.PointingHandCursor
+                            onClicked: root.config.colorMode = modeChip.modelData.mode
+                        }
+                    }
+                }
+
+                Rectangle {
+                    id: outlineChip
+                    visible: root.config.colorMode === 0
+                    readonly property bool active: root.config.darkOutline
+
+                    implicitWidth: outlineText.implicitWidth + 10
+                    implicitHeight: 20
+                    radius: 10
+                    color: active
+                           ? Qt.rgba(root.accentColor.r, root.accentColor.g, root.accentColor.b, 0.25)
+                           : Qt.rgba(root.textColor.r, root.textColor.g, root.textColor.b, 0.06)
+                    border.width: 1
+                    border.color: active
+                                  ? Qt.rgba(root.accentColor.r, root.accentColor.g, root.accentColor.b, 0.55)
+                                  : Qt.rgba(root.textColor.r, root.textColor.g, root.textColor.b, 0.10)
+
+                    Text {
+                        id: outlineText
+                        anchors.centerIn: parent
+                        text: qsTr("Outline")
+                        color: outlineChip.active ? root.accentColor : Qt.rgba(root.textColor.r, root.textColor.g, root.textColor.b, 0.80)
+                        font.pixelSize: 10
+                        font.bold: outlineChip.active
+                    }
+
+                    MouseArea {
+                        anchors.fill: parent
+                        cursorShape: Qt.PointingHandCursor
+                        onClicked: root.config.darkOutline = !root.config.darkOutline
+                    }
+                }
+
+                Rectangle {
+                    id: hoverChip
+                    readonly property bool active: root.config.hoverToOpen
+
+                    implicitWidth: hoverChipText.implicitWidth + 10
+                    implicitHeight: 20
+                    radius: 10
+                    color: active
+                           ? Qt.rgba(root.accentColor.r, root.accentColor.g, root.accentColor.b, 0.25)
+                           : Qt.rgba(root.textColor.r, root.textColor.g, root.textColor.b, 0.06)
+                    border.width: 1
+                    border.color: active
+                                  ? Qt.rgba(root.accentColor.r, root.accentColor.g, root.accentColor.b, 0.55)
+                                  : Qt.rgba(root.textColor.r, root.textColor.g, root.textColor.b, 0.10)
+
+                    Text {
+                        id: hoverChipText
+                        anchors.centerIn: parent
+                        text: qsTr("Hover")
+                        color: hoverChip.active ? root.accentColor : Qt.rgba(root.textColor.r, root.textColor.g, root.textColor.b, 0.80)
+                        font.pixelSize: 10
+                        font.bold: hoverChip.active
+                    }
+
+                    MouseArea {
+                        anchors.fill: parent
+                        cursorShape: Qt.PointingHandCursor
+                        onClicked: root.config.hoverToOpen = !root.config.hoverToOpen
+                    }
+                }
+
+                Slider {
+                    id: opacitySlider
+                    Layout.fillWidth: true
+                    from: 35
+                    to: 100
+                    stepSize: 1
+                    value: Math.round(root.config.opacity * 100)
+                    accentColor: root.accentColor
+                    textColor: root.textColor
+                    onMoved: root.config.opacity = Math.round(value) / 100.0
+                }
+
+                Text {
+                    text: Math.round(root.config.opacity * 100) + "%"
+                    color: Qt.rgba(root.textColor.r, root.textColor.g, root.textColor.b, 0.65)
+                    font.pixelSize: 10
+                    font.family: "monospace"
+                }
+            }
+
+            // Custom Hex Color Picker (visible when colorMode === Custom)
+            RowLayout {
+                Layout.fillWidth: true
+                spacing: 4
+                visible: root.config.colorMode === 2
+
+                readonly property color targetColor: {
+                    if (root.colorTarget === 1) return root.config.customAccent;
+                    if (root.colorTarget === 2) return root.config.customTextColor;
+                    return root.config.customColor;
+                }
+
+                // Target selector: Bg / Acc / Font
+                Repeater {
+                    model: [
+                        { label: qsTr("Bg"), idx: 0 },
+                        { label: qsTr("Acc"), idx: 1 },
+                        { label: qsTr("Font"), idx: 2 }
+                    ]
+
+                    delegate: Rectangle {
+                        id: targetChip
+                        required property var modelData
+                        readonly property bool active: root.colorTarget === modelData.idx
+
+                        implicitWidth: targetChipText.implicitWidth + 8
+                        implicitHeight: 20
+                        radius: 10
+                        color: active
+                               ? Qt.rgba(root.accentColor.r, root.accentColor.g, root.accentColor.b, 0.25)
+                               : Qt.rgba(root.textColor.r, root.textColor.g, root.textColor.b, 0.06)
+                        border.width: 1
+                        border.color: active
+                                      ? Qt.rgba(root.accentColor.r, root.accentColor.g, root.accentColor.b, 0.55)
+                                      : Qt.rgba(root.textColor.r, root.textColor.g, root.textColor.b, 0.10)
+
+                        Text {
+                            id: targetChipText
+                            anchors.centerIn: parent
+                            text: targetChip.modelData.label
+                            color: targetChip.active ? root.accentColor : Qt.rgba(root.textColor.r, root.textColor.g, root.textColor.b, 0.80)
+                            font.pixelSize: 10
+                            font.bold: targetChip.active
+                        }
+
+                        MouseArea {
+                            anchors.fill: parent
+                            cursorShape: Qt.PointingHandCursor
+                            onClicked: root.colorTarget = targetChip.modelData.idx
+                        }
+                    }
+                }
+
+                // Interactive Hue spectrum bar
+                Rectangle {
+                    id: hueBar
+                    Layout.fillWidth: true
+                    Layout.preferredHeight: 14
+                    radius: 7
+                    border.width: 1
+                    border.color: Qt.rgba(root.textColor.r, root.textColor.g, root.textColor.b, 0.16)
+
+                    gradient: Gradient {
+                        orientation: Gradient.Horizontal
+                        GradientStop { position: 0.00; color: "#ff2a2a" }
+                        GradientStop { position: 0.17; color: "#facc15" }
+                        GradientStop { position: 0.33; color: "#4ade80" }
+                        GradientStop { position: 0.50; color: "#22d3ee" }
+                        GradientStop { position: 0.67; color: "#3b82f6" }
+                        GradientStop { position: 0.83; color: "#c084fc" }
+                        GradientStop { position: 1.00; color: "#ff2a2a" }
+                    }
+
+                    MouseArea {
+                        id: hueMouse
+                        anchors.fill: parent
+                        cursorShape: Qt.PointingHandCursor
+
+                        function pickAt(mx) {
+                            const h = Math.max(0, Math.min(0.999, mx / width));
+                            if (root.colorTarget === 1) {
+                                root.config.customAccent = Qt.hsva(h, 0.82, 0.95, 1.0);
+                            } else if (root.colorTarget === 2) {
+                                root.config.customTextColor = Qt.hsva(h, 0.45, 0.96, 1.0);
+                            } else {
+                                root.config.customColor = Qt.hsva(h, 0.52, 0.18, 1.0);
+                            }
+                        }
+
+                        onPressed: mouse => pickAt(mouse.x)
+                        onPositionChanged: mouse => { if (pressed) pickAt(mouse.x); }
+                    }
+                }
+
+                // Quick swatches
+                Repeater {
+                    model: root.colorTarget === 1
+                           ? ["#ff6b45", "#60a5fa", "#4ade80", "#c084fc"]
+                           : (root.colorTarget === 2
+                              ? ["#f5f5f7", "#16161a", "#fde68a", "#bae6fd"]
+                              : ["#111115", "#191526", "#0e1f1c", "#241418"])
+
+                    delegate: Rectangle {
+                        id: swatchDot
+                        required property string modelData
+                        width: 14
+                        height: 14
+                        radius: 7
+                        color: modelData
+                        border.width: 1.5
+                        border.color: (swatchMouse.containsMouse || hexInput.text.toLowerCase() === modelData)
+                                      ? root.textColor
+                                      : Qt.rgba(1, 1, 1, 0.25)
+
+                        MouseArea {
+                            id: swatchMouse
+                            anchors.fill: parent
+                            hoverEnabled: true
+                            cursorShape: Qt.PointingHandCursor
+                            onClicked: {
+                                if (root.colorTarget === 1) {
+                                    root.config.setCustomAccentHex(swatchDot.modelData);
+                                } else if (root.colorTarget === 2) {
+                                    root.config.setCustomTextColorHex(swatchDot.modelData);
+                                } else {
+                                    root.config.setCustomColorHex(swatchDot.modelData);
+                                }
+                            }
+                        }
+                    }
+                }
+
+                // Hex input (#RRGGBB) with live swatch preview
+                Rectangle {
+                    id: hexBox
+                    readonly property string formattedHex: {
+                        const c = root.colorTarget === 1
+                            ? root.config.customAccent
+                            : (root.colorTarget === 2 ? root.config.customTextColor : root.config.customColor);
+                        const hex2 = v => {
+                            const s = Math.round(v * 255).toString(16);
+                            return s.length < 2 ? "0" + s : s;
+                        };
+                        return "#" + hex2(c.r) + hex2(c.g) + hex2(c.b);
+                    }
+                    implicitWidth: 74
+                    implicitHeight: 20
+                    radius: 10
+                    color: Qt.rgba(root.textColor.r, root.textColor.g, root.textColor.b, 0.08)
+                    border.width: 1
+                    border.color: hexInput.activeFocus
+                                  ? root.accentColor
+                                  : Qt.rgba(root.textColor.r, root.textColor.g, root.textColor.b, 0.18)
+
+                    RowLayout {
+                        anchors.fill: parent
+                        anchors.leftMargin: 5
+                        anchors.rightMargin: 5
+                        spacing: 4
+
+                        Rectangle {
+                            Layout.preferredWidth: 10
+                            Layout.preferredHeight: 10
+                            radius: 5
+                            color: root.colorTarget === 1
+                                ? root.config.customAccent
+                                : (root.colorTarget === 2 ? root.config.customTextColor : root.config.customColor)
+                            border.width: 1
+                            border.color: Qt.rgba(1, 1, 1, 0.30)
+                        }
+
+                        TextInput {
+                            id: hexInput
+                            Layout.fillWidth: true
+                            color: root.textColor
+                            font.pixelSize: 10
+                            font.family: "monospace"
+                            maximumLength: 7
+                            selectByMouse: true
+                            clip: true
+                            validator: RegularExpressionValidator {
+                                regularExpression: /^#?[0-9A-Fa-f]{0,6}$/
+                            }
+                            text: hexBox.formattedHex
+
+                            function applyHex(val) {
+                                if (root.colorTarget === 1) {
+                                    root.config.setCustomAccentHex(val);
+                                } else if (root.colorTarget === 2) {
+                                    root.config.setCustomTextColorHex(val);
+                                } else {
+                                    root.config.setCustomColorHex(val);
+                                }
+                            }
+
+                            onTextEdited: {
+                                const clean = text.startsWith("#") ? text.slice(1) : text;
+                                if (clean.length === 6) {
+                                    applyHex(clean);
+                                }
+                            }
+                            onAccepted: {
+                                applyHex(text);
+                                focus = false;
+                            }
+                        }
+                    }
+
+                    Binding {
+                        target: hexInput
+                        property: "text"
+                        value: hexBox.formattedHex
+                        when: !hexInput.activeFocus
+                        restoreMode: Binding.RestoreBindingOrValue
+                    }
+                }
+            }
+        }
+
+        // Sub-tab 1: Section 3 Live Activities Toggles
+        ColumnLayout {
+            Layout.fillWidth: true
+            Layout.fillHeight: true
+            spacing: 5
+            visible: root.settingsTab === 1
+
+            Repeater {
+                model: [
+                    {
+                        key: "hud",
+                        title: qsTr("Volume & Brightness HUD"),
+                        desc: qsTr("Flash level bar in notch on change"),
+                        enabled: root.config.hudEnabled
+                    },
+                    {
+                        key: "timer",
+                        title: qsTr("Quick Timer"),
+                        desc: qsTr("Countdown view & live notch badge"),
+                        enabled: root.config.timerEnabled
+                    },
+                    {
+                        key: "alerts",
+                        title: qsTr("Battery & Bluetooth Alerts"),
+                        desc: qsTr("Charger, low battery & device pills"),
+                        enabled: root.config.systemAlertsEnabled
+                    }
+                ]
+
+                delegate: Rectangle {
+                    id: actRow
+                    required property var modelData
+
+                    Layout.fillWidth: true
+                    Layout.preferredHeight: 30
+                    radius: 8
+                    color: actMouse.containsMouse
+                           ? Qt.rgba(root.textColor.r, root.textColor.g, root.textColor.b, 0.08)
+                           : Qt.rgba(root.textColor.r, root.textColor.g, root.textColor.b, 0.04)
+
+                    RowLayout {
+                        anchors.fill: parent
+                        anchors.leftMargin: 10
+                        anchors.rightMargin: 8
+                        spacing: 8
+
+                        ColumnLayout {
+                            Layout.fillWidth: true
+                            spacing: 0
+
+                            Text {
+                                text: actRow.modelData.title
+                                color: root.textColor
+                                font.pixelSize: 11
+                                font.bold: true
+                            }
+                            Text {
+                                text: actRow.modelData.desc
+                                color: Qt.rgba(root.textColor.r, root.textColor.g, root.textColor.b, 0.55)
+                                font.pixelSize: 10
+                                elide: Text.ElideRight
+                                Layout.fillWidth: true
+                            }
+                        }
+
+                        // Compact pill switch
+                        Rectangle {
+                            Layout.preferredWidth: 34
+                            Layout.preferredHeight: 18
+                            radius: 9
+                            color: actRow.modelData.enabled
+                                   ? Qt.rgba(root.accentColor.r, root.accentColor.g, root.accentColor.b, 0.85)
+                                   : Qt.rgba(root.textColor.r, root.textColor.g, root.textColor.b, 0.18)
+
+                            Behavior on color { ColorAnimation { duration: 130 } }
+
+                            Rectangle {
+                                width: 14
+                                height: 14
+                                radius: 7
+                                y: 2
+                                x: actRow.modelData.enabled ? 18 : 2
+                                color: "#ffffff"
+                                Behavior on x { NumberAnimation { duration: 130; easing.type: Easing.OutCubic } }
+                            }
+                        }
+                    }
+
+                    MouseArea {
+                        id: actMouse
+                        anchors.fill: parent
+                        hoverEnabled: true
+                        cursorShape: Qt.PointingHandCursor
+                        onClicked: {
+                            if (actRow.modelData.key === "hud") {
+                                root.config.hudEnabled = !root.config.hudEnabled;
+                            } else if (actRow.modelData.key === "timer") {
+                                root.config.timerEnabled = !root.config.timerEnabled;
+                            } else if (actRow.modelData.key === "alerts") {
+                                root.config.systemAlertsEnabled = !root.config.systemAlertsEnabled;
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    // ---------- upper-left toolbar: gear settings + timer ----------
     IconButton {
         id: gearButton
         anchors.left: parent.left
         anchors.top: parent.top
         anchors.leftMargin: 10
         anchors.topMargin: 8
-        z: 2
+        z: 3
         size: 22
-        primary: root.settingsOpen
+        primary: root.activePage === 2
         source: "settings-configure"
-        text: root.settingsOpen ? qsTr("Back to Media") : qsTr("Gap Settings")
+        text: root.activePage === 2 ? qsTr("Back to Media") : qsTr("Settings")
         accentColor: root.accentColor
         textColor: Qt.rgba(root.textColor.r, root.textColor.g, root.textColor.b, 0.78)
-        onClicked: root.settingsOpen = !root.settingsOpen
+        onClicked: root.activePage = (root.activePage === 2 ? 0 : 2)
     }
 
-    // Keep the sliders in sync without fighting the user's drag
+    IconButton {
+        id: timerButton
+        anchors.left: gearButton.right
+        anchors.top: parent.top
+        anchors.leftMargin: 4
+        anchors.topMargin: 8
+        z: 3
+        size: 22
+        visible: root.config.timerEnabled
+        primary: root.activePage === 1 || root.timerModel.running
+        source: "chronometer"
+        text: root.activePage === 1 ? qsTr("Back to Media") : qsTr("Quick Timer")
+        accentColor: root.accentColor
+        textColor: Qt.rgba(root.textColor.r, root.textColor.g, root.textColor.b, 0.78)
+        onClicked: root.activePage = (root.activePage === 1 ? 0 : 1)
+    }
+
+    // Keep sliders in sync without fighting user drags
     Binding {
         target: volumeSlider
         property: "value"
@@ -653,6 +1399,14 @@ Item {
         property: "value"
         value: root.config.topGap
         when: !gapSlider.pressed
+        restoreMode: Binding.RestoreBindingOrValue
+    }
+
+    Binding {
+        target: opacitySlider
+        property: "value"
+        value: Math.round(root.config.opacity * 100)
+        when: !opacitySlider.pressed
         restoreMode: Binding.RestoreBindingOrValue
     }
 }

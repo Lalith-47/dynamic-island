@@ -7,25 +7,28 @@
 #include <QString>
 
 /**
- * Small read-only configuration object backed by ~/.config/dynamicislandrc.
- *
- *   [General]
- *   colorMode=0        # 0 = Plasma color scheme, 1 = wallpaper, 2 = custom
- *   customColor=#111115
- *   customAccent=#ff6b45
- *   opacity=96
+ * Persistent configuration object backed by ~/.config/dynamicislandrc,
+ * plus live detection of KDE Plasma top-edge panels.
  */
 class IslandConfig : public QObject
 {
     Q_OBJECT
-    Q_PROPERTY(int colorMode READ colorMode CONSTANT)
-    Q_PROPERTY(QColor customColor READ customColor CONSTANT)
-    Q_PROPERTY(QColor customAccent READ customAccent CONSTANT)
-    Q_PROPERTY(qreal opacity READ opacity CONSTANT)
+    Q_PROPERTY(int colorMode READ colorMode WRITE setColorMode NOTIFY appearanceChanged)
+    Q_PROPERTY(QColor customColor READ customColor WRITE setCustomColor NOTIFY appearanceChanged)
+    Q_PROPERTY(QColor customAccent READ customAccent WRITE setCustomAccent NOTIFY appearanceChanged)
+    Q_PROPERTY(QColor customTextColor READ customTextColor WRITE setCustomTextColor NOTIFY appearanceChanged)
+    Q_PROPERTY(qreal opacity READ opacity WRITE setOpacity NOTIFY appearanceChanged)
+    Q_PROPERTY(bool darkOutline READ darkOutline WRITE setDarkOutline NOTIFY appearanceChanged)
+    Q_PROPERTY(bool hoverToOpen READ hoverToOpen WRITE setHoverToOpen NOTIFY hoverToOpenChanged)
     Q_PROPERTY(bool reserveSpace READ reserveSpace CONSTANT)
     Q_PROPERTY(int topGap READ topGap WRITE setTopGap NOTIFY topGapChanged)
     Q_PROPERTY(bool hasTopPanel READ hasTopPanel NOTIFY hasTopPanelChanged)
     Q_PROPERTY(bool alignTopPanel READ alignTopPanel WRITE setAlignTopPanel NOTIFY alignTopPanelChanged)
+
+    // Section 3 Live Activities toggles
+    Q_PROPERTY(bool hudEnabled READ hudEnabled WRITE setHudEnabled NOTIFY activitiesChanged)
+    Q_PROPERTY(bool timerEnabled READ timerEnabled WRITE setTimerEnabled NOTIFY activitiesChanged)
+    Q_PROPERTY(bool systemAlertsEnabled READ systemAlertsEnabled WRITE setSystemAlertsEnabled NOTIFY activitiesChanged)
 
 public:
     explicit IslandConfig(QObject *parent = nullptr);
@@ -33,33 +36,66 @@ public:
     int colorMode() const { return m_colorMode; }
     QColor customColor() const { return m_customColor; }
     QColor customAccent() const { return m_customAccent; }
+    QColor customTextColor() const { return m_customTextColor; }
     qreal opacity() const { return m_opacity; }
+    bool darkOutline() const { return m_darkOutline; }
+    bool hoverToOpen() const { return m_hoverToOpen; }
     bool reserveSpace() const { return m_reserveSpace; }
     int topGap() const { return m_topGap; }
     bool hasTopPanel() const { return m_hasTopPanel; }
     bool alignTopPanel() const { return m_alignTopPanel; }
 
+    bool hudEnabled() const { return m_hudEnabled; }
+    bool timerEnabled() const { return m_timerEnabled; }
+    bool systemAlertsEnabled() const { return m_systemAlertsEnabled; }
+
+    void setColorMode(int mode);
+    void setCustomColor(const QColor &color);
+    void setCustomAccent(const QColor &color);
+    void setCustomTextColor(const QColor &color);
+    void setOpacity(qreal opacity);
+    void setDarkOutline(bool enabled);
+    void setHoverToOpen(bool enabled);
     void setTopGap(int gap);
     void setAlignTopPanel(bool align);
+    void setHudEnabled(bool enabled);
+    void setTimerEnabled(bool enabled);
+    void setSystemAlertsEnabled(bool enabled);
+
+    Q_INVOKABLE bool setCustomColorHex(const QString &hex);
+    Q_INVOKABLE bool setCustomAccentHex(const QString &hex);
+    Q_INVOKABLE bool setCustomTextColorHex(const QString &hex);
 
 Q_SIGNALS:
+    void appearanceChanged();
+    void hoverToOpenChanged();
     void topGapChanged();
     void hasTopPanelChanged();
     void alignTopPanelChanged();
+    void activitiesChanged();
 
 private:
+    void reloadOwnConfig();
     void refreshTopPanel();
+    void syncTopPanels(bool align);
 
     int m_colorMode = 0;
     QColor m_customColor = QStringLiteral("#111115");
     QColor m_customAccent = QStringLiteral("#ff6b45");
+    QColor m_customTextColor = QStringLiteral("#f5f5f7");
     qreal m_opacity = 0.96;
+    bool m_darkOutline = true;
+    bool m_hoverToOpen = true;
     bool m_reserveSpace = true;
     int m_topGap = 26;
     bool m_hasTopPanel = false;
     bool m_alignTopPanel = true;
     bool m_hasCustomTopGap = false;
-    KConfigWatcher::Ptr m_plasmaWatcher;
 
-    void syncTopPanels(bool align);
+    bool m_hudEnabled = true;
+    bool m_timerEnabled = true;
+    bool m_systemAlertsEnabled = true;
+
+    KConfigWatcher::Ptr m_plasmaWatcher;
+    KConfigWatcher::Ptr m_selfWatcher;
 };

@@ -14,25 +14,30 @@ display, and starts automatically at login.
 
 - **Collapsed** — a top-attached liquid/waterdrop notch (264 × 34, including
   concave top ears) with a circular, spinning album cover on the left, the
-  short date/time in the centre (`6:52 PM | Sun, Dec 13`) and an animated
-  waveform on the right. The artwork is clipped by a Canvas circle, so it is
-  always a perfect circle.
+  short date/time in the centre (`6:52 PM | Sun, Dec 13`) and an audio-reactive
+  waveform on the right. Scroll on the pill to adjust volume, or middle-click
+  to play/pause. The artwork is clipped by a Canvas circle, so it is always a
+  perfect circle.
 - **Hover** — gently swells on contact and smoothly blooms into the compact
   expanded island (468 × 148). Moving the pointer outside the open island
   collapses it automatically.
 - **Click outside** — a transparent full-screen catcher beneath the island
   also dismisses it immediately. `Esc` collapses it too.
 - **Media** — reads any MPRIS2 player on the session bus (browser YouTube,
-  Spotify, VLC, mpv, Elisa…): title, artist, album art, elapsed/total
-  duration, progress and playback controls.
+  Spotify, VLC, mpv, Elisa…): title, artist, album art (with ambient rim glow
+  and click-to-focus window), smooth interpolated progress/seeking, multi-player
+  switching, and transport controls.
   - The title marquee slides back and forth when it does not fit.
   - The album cover spins faster while playing, slower while paused.
   - Transport buttons and the volume row are centred next to the artwork.
+- **Live Activities (toggleable in Settings → Activities)** — temporary
+  Volume/Brightness HUD bar, Quick Timer countdown (`1m`–`25m`), and
+  Battery/Charger/Bluetooth status pills.
 - **Volume** — shown under the transport controls; controls the default
   PipeWire/PulseAudio sink with mute toggle.
-- **Settings & session** — the gear button opens an inline settings panel
-  (top gap and top-space reservation); logout, restart and shutdown sit in
-  the expanded header.
+- **Settings & session** — the gear button opens inline settings (`Gap & Look`
+  and `Activities`); the timer button opens Quick Timer; logout, restart and
+  shutdown sit in the top-right header.
 - **Placement** — follows the primary display chosen in System Settings
   (KScreen priority 1), resolved via `kscreen-doctor`.
 - **Hidden from capture** — the island excludes itself from screenshots and
@@ -46,10 +51,14 @@ display, and starts automatically at login.
 
 - **UI:** QML (`qml/`), compiled into the binary as a Qt resource
 - **Logic:** C++ Qt 6 / KF6 (`src/`)
-  - `MprisController` — MPRIS2 discovery, metadata, controls, seeking
+  - `MprisController` — MPRIS2 discovery, multi-player switching, interpolation, seeking, window focus
+  - `AudioMonitor` — 5-band PipeWire/PulseAudio spectrum via `parec`
+  - `BrightnessMonitor` — sysfs backlight + PowerDevil D-Bus
+  - `SystemMonitor` — UPower & BlueZ alerts + desktop notifications
+  - `SessionController` — Plasma Logout/Restart/Shutdown prompts
   - `VolumeMonitor` — `wpctl`, falling back to `pactl`
-  - `IslandScreen` — primary screen via KScreen priority
-  - `IslandConfig` — `~/.config/dynamicislandrc`
+  - `IslandScreen` — primary screen via KScreen priority & Wayland input masking
+  - `IslandConfig` — `~/.config/dynamicislandrc` + top panel sync
   - `WallpaperColor` — wallpaper colour via Plasma D-Bus
 
 ## Requirements
@@ -67,7 +76,24 @@ sudo dnf install cmake gcc-c++ qt6-qtbase-devel qt6-qtdeclarative-devel \
   kf6-kconfig-devel layer-shell-qt-devel
 ```
 
-## Build & install
+## Quick install / uninstall
+
+`install.sh` detects your package manager (`pacman` on CachyOS/Arch, `dnf` on
+Fedora, `apt` on Kubuntu 24.10+/KDE Neon, `zypper` on openSUSE), installs the
+required Plasma 6 / Qt 6 / PipeWire dependencies, builds, installs into
+`~/.local`, enables the KWin capture-guard script, and launches the island:
+
+```bash
+./install.sh
+```
+
+To remove Dynamic Island (pass `--purge-config` to also remove `~/.config/dynamicislandrc`):
+
+```bash
+./uninstall.sh
+```
+
+## Build & install manually
 
 ```bash
 cmake -S . -B build -DCMAKE_BUILD_TYPE=Release

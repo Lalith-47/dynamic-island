@@ -3,10 +3,11 @@
 #include <QObject>
 #include <QString>
 
+class QProcess;
 class QTimer;
 
 /**
- * Tracks the default audio sink volume and mute state.
+ * Tracks and controls the default audio sink volume and mute state.
  * Uses `wpctl` (PipeWire) and falls back to `pactl` (PulseAudio).
  */
 class VolumeMonitor : public QObject
@@ -31,13 +32,18 @@ public:
 Q_SIGNALS:
     void volumeChanged();
     void mutedChanged();
+    void volumeHud(int volume, bool muted, const QString &iconName);
 
 private:
     void update(int volume, bool muted);
+    void applyPendingVolume();
     bool runWpctl(const QStringList &arguments, QString *output) const;
     bool runPactl(const QStringList &arguments, QString *output) const;
 
     int m_volume = 0;
     bool m_muted = false;
+    bool m_initialized = false;
+    int m_pendingVolume = -1;
     QTimer *m_timer = nullptr;
+    QTimer *m_applyTimer = nullptr;
 };

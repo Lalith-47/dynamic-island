@@ -14,6 +14,11 @@ VolumeMonitor::VolumeMonitor(QObject *parent)
     connect(m_timer, &QTimer::timeout, this, &VolumeMonitor::refresh);
     m_timer->start();
 
+    m_applyTimer = new QTimer(this);
+    m_applyTimer->setSingleShot(true);
+    m_applyTimer->setInterval(25);
+    connect(m_applyTimer, &QTimer::timeout, this, &VolumeMonitor::applyPendingVolume);
+
     refresh();
 }
 
@@ -59,32 +64,43 @@ bool VolumeMonitor::runPactl(const QStringList &arguments, QString *output) cons
 
 void VolumeMonitor::refresh()
 {
-    QString output;
-    if (runWpctl({QStringLiteral("get-volume"), QStringLiteral("@DEFAULT_AUDIO_SINK@")}, &output)) {
-        // Volume: 0.80  [MUTED]
-        static const QRegularExpression regex(QStringLiteral("Volume:\\s*([0-9.]+)"));
-        const QRegularExpressionMatch match = regex.match(output);
-        if (match.hasMatch()) {
-            const int percent = qRound(match.captured(1).toDouble() * 100.0);
-            update(percent, output.contains(QStringLiteral("[MUTED]"), Qt::CaseInsensitive));
+    if (m_applyTimer->isActive()) {
+        return;
+    }
+    auto *proc = new QProcess(this);
+    connect(proc, &QProcess::finished, this, [this, proc](int exitCode, QProcess::ExitStatus status) {
+        proc->deleteLater();
+        if (m_applyTimer->isActive()) {
             return;
         }
-    }
-
-    if (runPactl({QStringLiteral("get-sink-volume"), QStringLiteral("@DEFAULT_SINK@")}, &output)) {
-        static const QRegularExpression regex(QStringLiteral("(\\d+)%"));
-        const QRegularExpressionMatch match = regex.match(output);
-        const int percent = match.hasMatch() ? match.captured(1).toInt() : 0;
-        QString muteOutput;
-        const bool muted = runPactl({QStringLiteral("get-sink-mute"), QStringLiteral("@DEFAULT_SINK@")}, &muteOutput)
-            && muteOutput.contains(QStringLiteral("yes"));
-        update(percent, muted);
-    }
+        if (status == QProcess::NormalExit && exitCode == 0) {
+            const QString output = QString::fromUtf8(proc->readAllStandardOutput()).trimmed();
+            static const QRegularExpression regex(QStringLiteral("Volume:\\s*([0-9.]+)"));
+            const QRegularExpressionMatch match = regex.match(output);
+            if (match.hasMatch()) {
+                const int percent = qRound(match.captured(1).toDouble() * 100.0);
+                update(percent, output.contains(QStringLiteral("[MUTED]"), Qt::CaseInsensitive));
+                return;
+            }
+        }
+        QString output;
+        if (runPactl({QStringLiteral("get-sink-volume"), QStringLiteral("@DEFAULT_SINK@")}, &output)) {
+            static const QRegularExpression regex(QStringLiteral("(\\d+)%"));
+            const QRegularExpressionMatch match = regex.match(output);
+            const int percent = match.hasMatch() ? match.captured(1).toInt() : 0;
+            QString muteOutput;
+            const bool muted = runPactl({QStringLiteral("get-sink-mute"), QStringLiteral("@DEFAULT_SINK@")}, &muteOutput)
+                && muteOutput.contains(QStringLiteral("yes"));
+            update(percent, muted);
+        }
+    });
+    proc->start(QStringLiteral("wpctl"), {QStringLiteral("get-volume"), QStringLiteral("@DEFAULT_AUDIO_SINK@")});
 }
 
 void VolumeMonitor::update(int volume, bool muted)
 {
     volume = qBound(0, volume, 150);
+    const bool changed = (volume != m_volume) || (muted != m_muted);
     if (volume != m_volume) {
         m_volume = volume;
         Q_EMIT volumeChanged();
@@ -93,23 +109,41 @@ void VolumeMonitor::update(int volume, bool muted)
         m_muted = muted;
         Q_EMIT mutedChanged();
     }
+    if (m_initialized && changed) {
+        Q_EMIT volumeHud(m_volume, m_muted, iconName());
+    }
+    m_initialized = true;
 }
 
 void VolumeMonitor::setVolume(int percent)
 {
-    percent = qBound(0, percent, 150);
-    QString output;
-    if (!runWpctl({QStringLiteral("set-volume"), QStringLiteral("@DEFAULT_AUDIO_SINK@"), QStringLiteral("%1%").arg(percent)}, &output)) {
-        runPactl({QStringLiteral("set-sink-volume"), QStringLiteral("@DEFAULT_SINK@"), QStringLiteral("%1%").arg(percent)}, &output);
-    }
+    percent = qBound(0, percent, 100);
+    m_pendingVolume = percent;
+    m_applyTimer->start();
+    m_timer->start();
     update(percent, m_muted);
+}
+
+void VolumeMonitor::applyPendingVolume()
+{
+    if (m_pendingVolume < 0) {
+        return;
+    }
+    const int target = m_pendingVolume;
+    m_pendingVolume = -1;
+    if (!QProcess::startDetached(QStringLiteral("wpctl"),
+            {QStringLiteral("set-volume"), QStringLiteral("@DEFAULT_AUDIO_SINK@"), QStringLiteral("%1%").arg(target)})) {
+        QProcess::startDetached(QStringLiteral("pactl"),
+            {QStringLiteral("set-sink-volume"), QStringLiteral("@DEFAULT_SINK@"), QStringLiteral("%1%").arg(target)});
+    }
 }
 
 void VolumeMonitor::toggleMute()
 {
-    QString output;
-    if (!runWpctl({QStringLiteral("set-mute"), QStringLiteral("@DEFAULT_AUDIO_SINK@"), QStringLiteral("toggle")}, &output)) {
-        runPactl({QStringLiteral("set-sink-mute"), QStringLiteral("@DEFAULT_SINK@"), QStringLiteral("toggle")}, &output);
+    if (!QProcess::startDetached(QStringLiteral("wpctl"),
+            {QStringLiteral("set-mute"), QStringLiteral("@DEFAULT_AUDIO_SINK@"), QStringLiteral("toggle")})) {
+        QProcess::startDetached(QStringLiteral("pactl"),
+            {QStringLiteral("set-sink-mute"), QStringLiteral("@DEFAULT_SINK@"), QStringLiteral("toggle")});
     }
-    refresh();
+    QTimer::singleShot(60, this, &VolumeMonitor::refresh);
 }

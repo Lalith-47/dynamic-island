@@ -1,15 +1,18 @@
+pragma ComponentBehavior: Bound
 import QtQuick
 
 Item {
     id: root
 
     property bool active: true
+    property bool reactive: false
+    property var levels: []
     property color barColor: "white"
-    property int barCount: 4
-    property int barWidth: 3
-    property int barSpacing: 3
-    property int minBarHeight: 5
-    property int maxBarHeight: 18
+    property int barCount: 5
+    property int barWidth: 2
+    property int barSpacing: 2
+    property int minBarHeight: 3
+    property int maxBarHeight: 14
 
     implicitWidth: barCount * barWidth + (barCount - 1) * barSpacing
     implicitHeight: maxBarHeight
@@ -24,14 +27,27 @@ Item {
             Rectangle {
                 id: bar
                 required property int index
+
+                readonly property real levelValue: (root.reactive && root.levels.length > 0)
+                    ? Number(root.levels[index % root.levels.length])
+                    : 0.0
+
                 width: root.barWidth
-                height: root.minBarHeight + (root.maxBarHeight - root.minBarHeight) * 0.55
+                height: {
+                    if (!root.active) {
+                        return root.minBarHeight + (root.maxBarHeight - root.minBarHeight) * 0.25;
+                    }
+                    if (root.reactive) {
+                        return root.minBarHeight + (root.maxBarHeight - root.minBarHeight) * Math.max(0.14, Math.min(1.0, levelValue));
+                    }
+                    return root.minBarHeight + (root.maxBarHeight - root.minBarHeight) * 0.55;
+                }
                 radius: width / 2
                 color: root.barColor
                 anchors.verticalCenter: parent.verticalCenter
 
                 SequentialAnimation on height {
-                    running: root.active
+                    running: root.active && !root.reactive
                     loops: Animation.Infinite
                     alwaysRunToEnd: true
                     PauseAnimation { duration: 120 + bar.index * 90 }
@@ -48,8 +64,8 @@ Item {
                 }
 
                 Behavior on height {
-                    enabled: !root.active
-                    NumberAnimation { duration: 220 }
+                    enabled: !root.active || root.reactive
+                    NumberAnimation { duration: root.reactive ? 50 : 220; easing.type: Easing.OutQuad }
                 }
             }
         }

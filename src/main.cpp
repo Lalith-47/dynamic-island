@@ -12,10 +12,13 @@
 #include <QDateTime>
 #include <QtQml/qqml.h>
 
+#include "audiomonitor.h"
+#include "brightnessmonitor.h"
 #include "islandconfig.h"
 #include "islandscreen.h"
 #include "mpriscontroller.h"
 #include "sessioncontroller.h"
+#include "systemmonitor.h"
 #include "volumemonitor.h"
 #include "wallpapercolor.h"
 
@@ -68,8 +71,11 @@ int main(int argc, char *argv[])
     app.setOrganizationName(QStringLiteral("opencode"));
     app.setQuitOnLastWindowClosed(true);
 
+    qmlRegisterType<AudioMonitor>("org.kde.dynamicisland", 1, 0, "AudioMonitor");
+    qmlRegisterType<BrightnessMonitor>("org.kde.dynamicisland", 1, 0, "BrightnessMonitor");
     qmlRegisterType<MprisController>("org.kde.dynamicisland", 1, 0, "MprisController");
     qmlRegisterType<SessionController>("org.kde.dynamicisland", 1, 0, "SessionController");
+    qmlRegisterType<SystemMonitor>("org.kde.dynamicisland", 1, 0, "SystemMonitor");
     qmlRegisterType<VolumeMonitor>("org.kde.dynamicisland", 1, 0, "VolumeMonitor");
     qmlRegisterType<IslandScreen>("org.kde.dynamicisland", 1, 0, "IslandScreen");
     qmlRegisterType<IslandConfig>("org.kde.dynamicisland", 1, 0, "IslandConfig");

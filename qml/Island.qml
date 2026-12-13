@@ -11,6 +11,7 @@ Window {
     // Widths include the outward-flaring concave waterdrop ears on both sides.
     readonly property int collapsedWidth: 264
     readonly property int collapsedHeight: 34
+    readonly property int alertCollapsedWidth: 304
     readonly property int expandedWidth: 468
     readonly property int expandedHeight: 148
 
@@ -22,6 +23,17 @@ Window {
     property bool expanded: false
     property bool pointerHovering: false
     property real hoverSwell: (!expanded && pointerHovering) ? 1.0 : 0.0
+
+    // Section 3 transient HUD & System Alert state
+    property bool hudActive: false
+    property string hudIcon: ""
+    property int hudPercent: 0
+    property bool hudMuted: false
+
+    property bool alertActive: false
+    property string alertIcon: ""
+    property string alertText: ""
+    property color alertAccent: accentColor
 
     Behavior on hoverSwell {
         NumberAnimation { duration: 160; easing.type: Easing.OutCubic }
@@ -45,20 +57,156 @@ Window {
     }
     LayerShell.Window.screen: screenInfo.primaryScreen
     LayerShell.Window.wantsToBeOnActiveScreen: false
-    LayerShell.Window.keyboardInteractivity: LayerShell.Window.KeyboardInteractivityNone
+    LayerShell.Window.keyboardInteractivity: (win.expanded && expandedView.needsKeyboard)
+        ? LayerShell.Window.KeyboardInteractivityOnDemand
+        : LayerShell.Window.KeyboardInteractivityNone
     LayerShell.Window.scope: "dynamic-island"
 
     // ---------- data ----------
     MprisController { id: mpris }
     SessionController { id: session }
-    VolumeMonitor { id: volumeMonitor }
+    VolumeMonitor {
+        id: volumeMonitor
+        onVolumeHud: (vol, muted, icon) => {
+            if (config.hudEnabled && !win.expanded) {
+                win.hudIcon = icon;
+                win.hudPercent = vol;
+                win.hudMuted = muted;
+                win.hudActive = true;
+                hudTimer.restart();
+            }
+        }
+    }
+    BrightnessMonitor {
+        id: brightnessMonitor
+        onBrightnessHud: (percent, icon) => {
+            if (config.hudEnabled && !win.expanded) {
+                win.hudIcon = icon;
+                win.hudPercent = percent;
+                win.hudMuted = false;
+                win.hudActive = true;
+                hudTimer.restart();
+            }
+        }
+    }
+    AudioMonitor {
+        id: audioMonitor
+        active: mpris.playing
+    }
+    SystemMonitor {
+        id: systemMonitor
+        enabled: config.systemAlertsEnabled
+        onAlertTriggered: (icon, text, accentHex) => {
+            if (config.systemAlertsEnabled) {
+                win.alertIcon = icon;
+                win.alertText = text;
+                win.alertAccent = accentHex;
+                win.alertActive = true;
+                alertTimer.restart();
+                win.updateInputMask();
+            }
+        }
+    }
     IslandScreen { id: screenInfo }
     IslandConfig { id: config }
     WallpaperColor { id: wallpaper }
 
+    // ---------- Quick Timer model ----------
+    QtObject {
+        id: quickTimer
+        property int totalSeconds: 300
+        property int remainingSeconds: 300
+        property bool running: false
+        readonly property string formatted: {
+            const m = Math.floor(remainingSeconds / 60);
+            const s = remainingSeconds % 60;
+            return (m < 10 ? "0" + m : "" + m) + ":" + (s < 10 ? "0" + s : "" + s);
+        }
+
+        function setMinutes(mins) {
+            running = false;
+            totalSeconds = Math.max(60, mins * 60);
+            remainingSeconds = totalSeconds;
+        }
+        function adjustSeconds(delta) {
+            const next = Math.max(0, Math.min(5400, remainingSeconds + delta));
+            remainingSeconds = next;
+            if (!running) {
+                totalSeconds = Math.max(60, next);
+            }
+        }
+        function toggle() {
+            if (remainingSeconds <= 0) {
+                remainingSeconds = totalSeconds;
+            }
+            running = !running;
+        }
+        function reset() {
+            running = false;
+            remainingSeconds = totalSeconds;
+        }
+    }
+
+    Timer {
+        interval: 1000
+        running: quickTimer.running && config.timerEnabled
+        repeat: true
+        onTriggered: {
+            if (quickTimer.remainingSeconds > 1) {
+                quickTimer.remainingSeconds -= 1;
+            } else {
+                quickTimer.remainingSeconds = 0;
+                quickTimer.running = false;
+                systemMonitor.sendNotification(qsTr("Timer Finished"), qsTr("Your Dynamic Island countdown ended."));
+                if (config.systemAlertsEnabled) {
+                    win.alertIcon = "chronometer";
+                    win.alertText = qsTr("Timer Done");
+                    win.alertAccent = win.accentColor;
+                    win.alertActive = true;
+                    alertTimer.restart();
+                    win.updateInputMask();
+                }
+            }
+        }
+    }
+
+    Connections {
+        target: config
+        function onActivitiesChanged() {
+            if (!config.hudEnabled) {
+                win.hudActive = false;
+                hudTimer.stop();
+            }
+            if (!config.systemAlertsEnabled) {
+                win.alertActive = false;
+                alertTimer.stop();
+                win.updateInputMask();
+            }
+            if (!config.timerEnabled) {
+                quickTimer.running = false;
+            }
+        }
+    }
+
+    Timer {
+        id: hudTimer
+        interval: 1600
+        repeat: false
+        onTriggered: win.hudActive = false
+    }
+
+    Timer {
+        id: alertTimer
+        interval: 2800
+        repeat: false
+        onTriggered: {
+            win.alertActive = false;
+            win.updateInputMask();
+        }
+    }
+
     // ---------- colors ----------
     readonly property color defaultNotchColor: "#050507"
-    readonly property color schemeText: Kirigami.Theme.textColor
     readonly property color schemeAccent: Kirigami.Theme.highlightColor
 
     property color baseColor: {
@@ -75,6 +223,9 @@ Window {
         if (config.colorMode === 0) {
             return "#f5f5f7";
         }
+        if (config.colorMode === 2) {
+            return config.customTextColor;
+        }
         const lum = baseColor.r * 0.299 + baseColor.g * 0.587 + baseColor.b * 0.114;
         return lum > 0.55 ? "#16161a" : "#f5f5f7";
     }
@@ -86,7 +237,7 @@ Window {
         if (config.colorMode === 2) {
             return config.customAccent;
         }
-        return schemeAccent;
+        return (mpris.hasPlayer && mpris.artAccent.a > 0.001) ? mpris.artAccent : schemeAccent;
     }
 
     property color surfaceColor: Qt.rgba(
@@ -96,13 +247,32 @@ Window {
         config.colorMode === 0 ? Math.max(0.96, config.opacity) : config.opacity
     )
 
+    property color rimGlowColor: {
+        if (win.alertActive) {
+            return Qt.rgba(win.alertAccent.r, win.alertAccent.g, win.alertAccent.b, 0.35);
+        }
+        if (config.colorMode === 0 && !config.darkOutline) {
+            return Qt.rgba(0, 0, 0, 0);
+        }
+        if (mpris.playing && mpris.artAccent.a > 0.001 && config.colorMode === 0) {
+            return Qt.rgba(mpris.artAccent.r, mpris.artAccent.g, mpris.artAccent.b, 0.28);
+        }
+        return Qt.rgba(win.textColor.r, win.textColor.g, win.textColor.b, 0.09);
+    }
+
+    Behavior on rimGlowColor { ColorAnimation { duration: 350 } }
+
+    readonly property int activeCollapsedWidth: win.alertActive
+        ? win.alertCollapsedWidth
+        : win.collapsedWidth
+
     function updateInputMask() {
         if (win.expanded || collapseTransition.running) {
             const mx = Math.round((win.width - expandedWidth) / 2) - 4;
             screenInfo.setInputMask(win, mx, 0, expandedWidth + 8, expandedHeight + 6);
         } else {
-            const mx = Math.round((win.width - collapsedWidth) / 2) - 6;
-            screenInfo.setInputMask(win, mx, 0, collapsedWidth + 12, collapsedHeight + 6);
+            const mx = Math.round((win.width - activeCollapsedWidth) / 2) - 6;
+            screenInfo.setInputMask(win, mx, 0, activeCollapsedWidth + 12, collapsedHeight + 6);
         }
     }
 
@@ -111,6 +281,8 @@ Window {
         if (expanded) {
             hoverTimer.stop();
             pointerHovering = false;
+            hudActive = false;
+            hudTimer.stop();
         } else {
             hoverCollapseTimer.stop();
         }
@@ -173,6 +345,10 @@ Window {
         property real expandedScale: 0.90
         property real expandedOffsetY: -10
 
+        property real targetCollapsedWidth: win.activeCollapsedWidth + 8 * win.hoverSwell
+
+        Behavior on targetCollapsedWidth { NumberAnimation { duration: 220; easing.type: Easing.OutCubic } }
+
         width: visualWidth
         height: visualHeight
 
@@ -181,7 +357,7 @@ Window {
                 name: "collapsed"
                 when: !win.expanded
                 PropertyChanges {
-                    islandShell.visualWidth: win.collapsedWidth + 8 * win.hoverSwell
+                    islandShell.visualWidth: islandShell.targetCollapsedWidth
                     islandShell.visualHeight: win.collapsedHeight + 3 * win.hoverSwell
                     islandShell.earRadius: 11
                     islandShell.bottomRadius: 14
@@ -318,13 +494,13 @@ Window {
         WaterdropShape {
             anchors.fill: parent
             fillColor: win.surfaceColor
-            rimColor: Qt.rgba(win.textColor.r, win.textColor.g, win.textColor.b, 0.08)
+            rimColor: win.rimGlowColor
             earRadius: islandShell.earRadius
             bottomRadius: islandShell.bottomRadius
         }
 
-        // Track pointer exit across the whole open island (including child buttons/sliders)
-        // without interfering with their click/drag handling.
+        // Track pointer exit across the whole open island without interfering
+        // with child button clicks or slider drags.
         HoverHandler {
             id: shellHover
             enabled: win.expanded
@@ -343,7 +519,7 @@ Window {
         CollapsedPill {
             anchors.horizontalCenter: parent.horizontalCenter
             y: 0
-            width: win.collapsedWidth - 22
+            width: win.activeCollapsedWidth - 22
             height: win.collapsedHeight
             opacity: islandShell.collapsedOpacity
             scale: islandShell.collapsedScale
@@ -354,9 +530,21 @@ Window {
             artUrl: mpris.artUrl
             accentColor: win.accentColor
             textColor: win.textColor
+            audioLevels: audioMonitor.levels
+            audioReactive: audioMonitor.hasSignal
+            hudActive: win.hudActive
+            hudIcon: win.hudIcon
+            hudPercent: win.hudPercent
+            hudMuted: win.hudMuted
+            alertActive: win.alertActive
+            alertIcon: win.alertIcon
+            alertText: win.alertText
+            alertAccent: win.alertAccent
+            timerActive: config.timerEnabled && quickTimer.running
+            timerText: quickTimer.formatted
             onHovered: {
                 win.pointerHovering = true;
-                if (typeof hoverToOpen === "undefined" || hoverToOpen) {
+                if (config.hoverToOpen) {
                     hoverTimer.restart();
                 }
             }
@@ -365,6 +553,8 @@ Window {
                 hoverTimer.stop();
             }
             onClicked: win.expanded = true
+            onPlayPauseClicked: mpris.playPause()
+            onVolumeDelta: delta => volumeMonitor.setVolume(volumeMonitor.volume + delta)
         }
 
         ExpandedView {
@@ -381,20 +571,19 @@ Window {
             volume: volumeMonitor
             session: session
             config: config
+            timerModel: quickTimer
             textColor: win.textColor
             accentColor: win.accentColor
             onInteractingChanged: win.updateHoverCollapse()
             onSessionActionTriggered: win.expanded = false
+            onCollapseRequested: win.expanded = false
         }
     }
 
-    // Clicking anywhere outside the island dismisses it. A transparent,
-    // full-screen layer surface sits just below the island while expanded.
+    // Clicking anywhere outside the island dismisses it.
     Window {
         id: clickCatcher
 
-        // Clicks are ignored for a moment after the surface appears, so the
-        // click that opened the island cannot immediately dismiss it.
         property bool armed: false
 
         visible: win.expanded
@@ -437,7 +626,6 @@ Window {
         }
     }
 
-    // Escape also collapses when the island happens to hold focus.
     Shortcut {
         sequence: "Escape"
         enabled: win.expanded
