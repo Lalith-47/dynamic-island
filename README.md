@@ -18,9 +18,11 @@ display, and starts automatically at login.
   waveform on the right. Scroll on the pill to adjust volume, or middle-click
   to play/pause. The artwork is clipped by a Canvas circle, so it is always a
   perfect circle.
-- **Hover** — gently swells on contact and smoothly blooms into the compact
-  expanded island (468 × 148). Moving the pointer outside the open island
-  collapses it automatically.
+- **Hover** — gently swells and springs with a small bounce on contact, then
+  smoothly blooms into the compact expanded island (468 × 148) when
+  "open on hover" is enabled. Moving the pointer outside the open island
+  collapses it automatically. With "open on hover" disabled, the bounce
+  still plays as feedback but the island only opens on click.
 - **Click outside** — a transparent full-screen catcher beneath the island
   also dismisses it immediately. `Esc` collapses it too.
 - **Media** — reads any MPRIS2 player on the session bus (browser YouTube,

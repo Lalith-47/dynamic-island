@@ -22,7 +22,11 @@ Window {
 
     property bool expanded: false
     property bool pointerHovering: false
-    property real hoverSwell: (!expanded && pointerHovering && config.hoverToOpen) ? 1.0 : 0.0
+    // The hover feedback is independent of "open on hover": hovering always
+    // gives the collapsed pill a small springy bounce so it feels alive, but
+    // the island only opens on hover when hoverToOpen is enabled (a click
+    // still opens it either way).
+    property real hoverSwell: (!expanded && pointerHovering) ? 1.0 : 0.0
 
     // Section 3 transient HUD & System Alert state
     property bool hudActive: false
@@ -36,7 +40,11 @@ Window {
     property color alertAccent: accentColor
 
     Behavior on hoverSwell {
-        NumberAnimation { duration: 160; easing.type: Easing.OutCubic }
+        NumberAnimation {
+            duration: 300
+            easing.type: Easing.OutBack
+            easing.overshoot: 1.6
+        }
     }
 
     width: expandedWidth + windowPadX * 2
@@ -357,9 +365,12 @@ Window {
         property real expandedScale: 0.90
         property real expandedOffsetY: -10
 
-        property real targetCollapsedWidth: win.activeCollapsedWidth + 8 * win.hoverSwell
+        // Smooth width changes coming from alert pill swaps...
+        property real restWidth: win.activeCollapsedWidth
+        Behavior on restWidth { NumberAnimation { duration: 220; easing.type: Easing.OutCubic } }
 
-        Behavior on targetCollapsedWidth { NumberAnimation { duration: 220; easing.type: Easing.OutCubic } }
+        // ...while the hover bounce is layered on top so it keeps its spring.
+        property real targetCollapsedWidth: islandShell.restWidth + 8 * Math.max(0, win.hoverSwell)
 
         width: visualWidth
         height: visualHeight
@@ -370,11 +381,11 @@ Window {
                 when: !win.expanded
                 PropertyChanges {
                     islandShell.visualWidth: islandShell.targetCollapsedWidth
-                    islandShell.visualHeight: win.collapsedHeight + 3 * win.hoverSwell
+                    islandShell.visualHeight: win.collapsedHeight + 3 * Math.max(0, win.hoverSwell)
                     islandShell.earRadius: 11
                     islandShell.bottomRadius: 14
                     islandShell.collapsedOpacity: 1.0
-                    islandShell.collapsedScale: 1.0 + 0.015 * win.hoverSwell
+                    islandShell.collapsedScale: 1.0 + 0.015 * Math.max(0, win.hoverSwell)
                     islandShell.expandedOpacity: 0.0
                     islandShell.expandedScale: 0.90
                     islandShell.expandedOffsetY: -10
