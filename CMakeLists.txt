@@ -19,12 +19,18 @@ endif()
 
 add_executable(dynamic-island
     src/main.cpp
+    src/audiocontroller.cpp
     src/audiomonitor.cpp
+    src/bluetoothcontroller.cpp
     src/brightnessmonitor.cpp
     src/islandconfig.cpp
     src/islandscreen.cpp
     src/mpriscontroller.cpp
+    src/networkcontroller.cpp
+    src/notificationcontroller.cpp
+    src/powercontroller.cpp
     src/sessioncontroller.cpp
+    src/statusnotifiercontroller.cpp
     src/systemmonitor.cpp
     src/volumemonitor.cpp
     src/wallpapercolor.cpp
@@ -52,6 +58,11 @@ qt_add_resources(dynamic-island "qml"
         qml/IconButton.qml
         qml/Waveform.qml
         qml/Slider.qml
+        qml/ToggleSwitch.qml
+        qml/TrayBar.qml
+        qml/TrayPanel.qml
+        qml/TraySideBar.qml
+        qml/TextButton.qml
 )
 
 install(TARGETS dynamic-island DESTINATION bin)

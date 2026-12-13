@@ -1,0 +1,18 @@
+// Allow members of the wheel group to request Wi-Fi scans without a password.
+//
+// NetworkManager's default policy (org.freedesktop.NetworkManager.wifi.scan)
+// requires administrator authentication from processes that are not attached
+// to an active login session, for example apps started through systemd-run or
+// a session helper. In that case NetworkManager only returns its cached access
+// points, so Dynamic Island would show a connected network but no neighbours.
+//
+// This rule is installed by install.sh and can be added manually with:
+//   sudo install -D -m 0644 packaging/polkit/50-dynamic-island-wifi-scan.rules \
+//     /etc/polkit-1/rules.d/50-dynamic-island-wifi-scan.rules
+
+polkit.addRule(function(action, subject) {
+    if (action.id == "org.freedesktop.NetworkManager.wifi.scan" &&
+        subject.isInGroup("wheel")) {
+        return polkit.Result.YES;
+    }
+});

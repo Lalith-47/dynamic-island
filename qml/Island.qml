@@ -17,11 +17,13 @@ Window {
 
     // Fixed surface padding gives room for liquid overshoot and drop shadow
     // without resizing the Wayland layer-shell surface during animations.
-    readonly property int windowPadX: 18
-    readonly property int windowPadBottom: 18
+    readonly property int windowPadX: 50
+    readonly property int windowPadBottom: 56
 
     property bool expanded: false
     property bool pointerHovering: false
+    property bool trayHovered: false
+    property int traySection: -1
     // The hover feedback is independent of "open on hover": hovering always
     // gives the collapsed pill a small springy bounce so it feels alive, but
     // the island only opens on hover when hoverToOpen is enabled (a click
@@ -116,8 +118,14 @@ Window {
         }
     }
     IslandScreen { id: screenInfo }
-    IslandConfig { id: config }
+    IslandConfig { id: config; objectName: "islandConfig" }
     WallpaperColor { id: wallpaper }
+    NetworkController { id: network }
+    BluetoothController { id: bluetooth }
+    PowerController { id: power }
+    NotificationController { id: notifications }
+    AudioController { id: audio }
+    StatusNotifierController { id: statusNotifier }
 
     // ---------- Quick Timer model ----------
     QtObject {
@@ -276,15 +284,41 @@ Window {
 
     function updateInputMask() {
         if (win.expanded || collapseTransition.running) {
-            const mx = Math.round((win.width - expandedWidth) / 2) - 4;
-            screenInfo.setInputMask(win, mx, 0, expandedWidth + 8, expandedHeight + 6);
+            if (config.trayDirection === 0) {
+                const extra = config.trayEnabled ? trayBar.height + 4 : 0;
+                const maskWidth = Math.max(expandedWidth + 8,
+                                           config.trayEnabled ? trayBar.width + 14 : 0);
+                const mx = Math.round((win.width - maskWidth) / 2);
+                screenInfo.setInputMask(win, mx, 0, maskWidth, expandedHeight + 6 + extra);
+            } else if (config.trayDirection === 1) {
+                screenInfo.setInputMask(win, 2, 0, windowPadX + expandedWidth - 2,
+                                        expandedHeight + 6);
+            } else {
+                screenInfo.setInputMask(win, windowPadX, 0, win.width - windowPadX,
+                                        expandedHeight + 6);
+            }
         } else {
             const mx = Math.round((win.width - activeCollapsedWidth) / 2) - 6;
             screenInfo.setInputMask(win, mx, 0, activeCollapsedWidth + 12, collapsedHeight + 6);
         }
     }
 
-    Component.onCompleted: updateInputMask()
+    function updateTrayMask() {
+        if (!trayWindow.visible) {
+            screenInfo.setInputMask(trayWindow, 0, 0, 1, 1);
+            return;
+        }
+        const mx = Math.round(Math.max(0, trayWindow.panelX - 4));
+        const my = Math.round(Math.max(0, trayWindow.panelY - 4));
+        const maskWidth = Math.min(trayPanel.width + 8, trayWindow.width - mx);
+        const maskHeight = Math.min(trayPanel.height + 8, trayWindow.height - my);
+        screenInfo.setInputMask(trayWindow, mx, my, maskWidth, maskHeight);
+    }
+
+    Component.onCompleted: {
+        updateInputMask();
+        updateTrayMask();
+    }
     onExpandedChanged: {
         if (expanded) {
             hoverTimer.stop();
@@ -293,12 +327,44 @@ Window {
             hudTimer.stop();
         } else {
             hoverCollapseTimer.stop();
+            traySection = -1;
+            trayHovered = false;
         }
         updateInputMask();
+        updateTrayMask();
+    }
+
+    onTraySectionChanged: {
+        if (traySection >= 0) {
+            audio.refresh();
+            if (traySection === 2) {
+                network.rescan();
+            }
+            bluetooth.refresh();
+            power.refresh();
+            statusNotifier.refresh();
+        }
+        updateHoverCollapse();
+        updateTrayMask();
     }
 
     Connections {
         target: config
+        function onActivitiesChanged() {
+            if (!config.trayEnabled) {
+                win.traySection = -1;
+                win.trayHovered = false;
+                hoverCollapseTimer.stop();
+            }
+            win.updateInputMask();
+            win.updateTrayMask();
+        }
+        function onTrayDirectionChanged() {
+            win.trayHovered = false;
+            win.updateInputMask();
+            win.updateTrayMask();
+            win.updateHoverCollapse();
+        }
         function onHoverToOpenChanged() {
             if (!config.hoverToOpen) {
                 hoverTimer.stop();
@@ -314,7 +380,8 @@ Window {
             hoverCollapseTimer.stop();
             return;
         }
-        if (shellHover.hovered || expandedView.interacting) {
+        if (win.traySection >= 0 || win.trayHovered
+            || shellHover.hovered || expandedView.interacting) {
             hoverCollapseTimer.stop();
         } else {
             hoverCollapseTimer.restart();
@@ -334,7 +401,8 @@ Window {
         interval: 140
         repeat: false
         onTriggered: {
-            if (win.expanded && config.hoverToOpen && !shellHover.hovered && !expandedView.interacting) {
+            if (win.expanded && config.hoverToOpen && win.traySection < 0
+                && !win.trayHovered && !shellHover.hovered && !expandedView.interacting) {
                 win.expanded = false;
             }
         }
@@ -582,6 +650,7 @@ Window {
 
         ExpandedView {
             id: expandedView
+            objectName: "expandedView"
             anchors.horizontalCenter: parent.horizontalCenter
             y: islandShell.expandedOffsetY
             width: win.expandedWidth - 32
@@ -601,6 +670,188 @@ Window {
             onSessionActionTriggered: win.expanded = false
             onCollapseRequested: win.expanded = false
         }
+    }
+
+    // ---------- system tray bar (below the island) ----------
+    TrayBar {
+        id: trayBar
+        objectName: "trayBar"
+        anchors.horizontalCenter: parent.horizontalCenter
+        y: win.expandedHeight + 1
+        currentSection: win.traySection
+        textColor: win.textColor
+        accentColor: win.accentColor
+        surfaceColor: win.surfaceColor
+        opacity: win.expanded ? 1.0 : 0.0
+        scale: win.expanded ? 1.0 : 0.88
+        transformOrigin: Item.Top
+        visible: opacity > 0.01 && config.trayEnabled && config.trayDirection === 0
+        Behavior on opacity { NumberAnimation { duration: 170; easing.type: Easing.OutCubic } }
+        Behavior on scale {
+            NumberAnimation { duration: 190; easing.type: Easing.OutBack; easing.overshoot: 1.2 }
+        }
+        onSectionClicked: section => {
+            if (win.traySection === section) {
+                win.traySection = -1;
+            } else {
+                win.traySection = section;
+            }
+        }
+        onHoverChanged: hovered => {
+            win.trayHovered = hovered;
+            win.updateHoverCollapse();
+        }
+    }
+
+    // ---------- side strip (left / right of the island) ----------
+    TraySideBar {
+        id: traySide
+        objectName: "traySide"
+        property int side: config.trayDirection
+        x: config.trayDirection === 1 ? (windowPadX - 8 - 36)
+                                      : (windowPadX + expandedWidth)
+        y: 0
+        width: 44
+        height: win.expandedHeight
+        currentSection: win.traySection
+        textColor: win.textColor
+        accentColor: win.accentColor
+        surfaceColor: win.surfaceColor
+        opacity: win.expanded ? 1.0 : 0.0
+        scale: win.expanded ? 1.0 : 0.90
+        transformOrigin: config.trayDirection === 1 ? Item.Right : Item.Left
+        visible: opacity > 0.01 && config.trayEnabled && config.trayDirection !== 0
+        Behavior on opacity { NumberAnimation { duration: 170; easing.type: Easing.OutCubic } }
+        Behavior on scale {
+            NumberAnimation { duration: 190; easing.type: Easing.OutBack; easing.overshoot: 1.2 }
+        }
+        onSectionClicked: section => {
+            if (win.traySection === section) {
+                win.traySection = -1;
+            } else {
+                win.traySection = section;
+            }
+        }
+        onHoverChanged: hovered => {
+            win.trayHovered = hovered;
+            win.updateHoverCollapse();
+        }
+    }
+
+    // ---------- system tray settings panel (below / left / right of the bar) ----------
+    Window {
+        id: trayWindow
+        objectName: "trayWindow"
+
+        readonly property int panelWidth: 440
+        readonly property int panelHeight: 460
+        readonly property real screenWidth: screenInfo.geometry.width
+        readonly property real islandScreenLeft: Math.max(0, (screenWidth - win.width) / 2)
+
+        readonly property real panelXTarget: {
+            const direction = config.trayDirection;
+            const section = Math.max(0, win.traySection);
+            let x;
+            if (direction === 0) {
+                const geometry = trayBar.buttonGeometry(section);
+                const center = islandScreenLeft + trayBar.x + geometry.cx;
+                x = center - panelWidth / 2;
+            } else {
+                const sideX = islandScreenLeft + traySide.x;
+                x = direction === 1 ? (sideX - 10 - panelWidth)
+                                    : (sideX + traySide.width + 10);
+            }
+            return Math.round(Math.max(10, Math.min(screenWidth - panelWidth - 10, x)));
+        }
+
+        readonly property real panelYTarget: {
+            const section = Math.max(0, win.traySection);
+            if (config.trayDirection === 0) {
+                const geometry = trayBar.buttonGeometry(section);
+                return Math.round(trayBar.y + geometry.bottom + 8);
+            }
+            // Side panels always line up with the volume (first) button.
+            const geometry = traySide.buttonGeometry(0);
+            return Math.round(traySide.y + geometry.top);
+        }
+
+        property real panelX: panelXTarget
+        property real panelY: panelYTarget
+        property real reveal: 0.0
+
+        Behavior on panelX { NumberAnimation { duration: 300; easing.type: Easing.OutCubic } }
+        Behavior on panelY { NumberAnimation { duration: 280; easing.type: Easing.OutCubic } }
+        Behavior on reveal {
+            NumberAnimation {
+                duration: 340
+                easing.type: Easing.OutBack
+                easing.overshoot: 0.55
+            }
+        }
+
+        visible: win.expanded && win.traySection >= 0 && config.trayEnabled
+        width: Math.max(1, screenInfo.geometry.width)
+        height: Math.min(screenInfo.geometry.height, 720)
+        color: "transparent"
+        flags: Qt.FramelessWindowHint
+
+        LayerShell.Window.layer: LayerShell.Window.LayerOverlay
+        LayerShell.Window.anchors: LayerShell.Window.AnchorTop | LayerShell.Window.AnchorLeft
+        LayerShell.Window.exclusionZone: -1
+        LayerShell.Window.screen: screenInfo.primaryScreen
+        LayerShell.Window.wantsToBeOnActiveScreen: false
+        LayerShell.Window.keyboardInteractivity: LayerShell.Window.KeyboardInteractivityOnDemand
+        LayerShell.Window.scope: "dynamic-island-tray"
+
+        onVisibleChanged: {
+            reveal = visible ? 1.0 : 0.0;
+            win.updateTrayMask();
+        }
+        onPanelXChanged: win.updateTrayMask()
+        onPanelYChanged: win.updateTrayMask()
+        onWidthChanged: win.updateTrayMask()
+        onHeightChanged: win.updateTrayMask()
+
+        TrayPanel {
+            id: trayPanel
+            objectName: "trayPanel"
+            x: trayWindow.panelX
+               + (config.trayDirection === 1 ? 16.0 : (config.trayDirection === 2 ? -16.0 : 0.0))
+                 * (1.0 - trayWindow.reveal)
+            y: trayWindow.panelY
+               + ((config.trayDirection === 0 ? -14.0 : -10.0)) * (1.0 - trayWindow.reveal)
+            opacity: Math.max(0.0, Math.min(1.0, trayWindow.reveal))
+            scale: 0.90 + 0.10 * trayWindow.reveal
+            transformOrigin: config.trayDirection === 1 ? Item.TopRight
+                             : (config.trayDirection === 2 ? Item.TopLeft : Item.Top)
+            section: win.traySection
+            config: config
+            audio: audio
+            network: network
+            bluetooth: bluetooth
+            power: power
+            statuses: statusNotifier
+            notifications: notifications
+            textColor: win.textColor
+            accentColor: win.accentColor
+            surfaceColor: win.surfaceColor
+            onCloseRequested: win.traySection = -1
+            onOpenSettingsRequested: section => {
+                if (section === 0) {
+                    volumeMonitor.openSettings();
+                } else if (section === 1) {
+                    bluetooth.openSettings();
+                } else if (section === 2) {
+                    network.openSettings();
+                } else if (section === 3) {
+                    power.openSettings();
+                } else {
+                    notifications.openSettings();
+                }
+            }
+        }
+
+        Component.onCompleted: win.updateTrayMask()
     }
 
     // Clicking anywhere outside the island dismisses it.
@@ -651,7 +902,14 @@ Window {
 
     Shortcut {
         sequence: "Escape"
+        context: Qt.ApplicationShortcut
         enabled: win.expanded
-        onActivated: win.expanded = false
+        onActivated: {
+            if (win.traySection >= 0) {
+                win.traySection = -1;
+            } else {
+                win.expanded = false;
+            }
+        }
     }
 }

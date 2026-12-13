@@ -35,11 +35,32 @@ display, and starts automatically at login.
 - **Live Activities (toggleable in Settings → Activities)** — temporary
   Volume/Brightness HUD bar, Quick Timer countdown (`1m`–`25m`), and
   Battery/Charger/Bluetooth status pills.
+- **System tray (Settings → Tray)** — five category buttons dock to the
+  **below**, **left** or **right** side of the island (below is a horizontal
+  bar; left/right are vertical strips top-aligned with the island). Each button
+  opens its full settings panel with the same springy scale/fade animation as
+  the island itself. In the below dock the panel opens under the clicked
+  button; in the left/right docks every panel lines up with the volume (top)
+  button:
+  - **Audio Volume** — Devices / Applications tabs: output and input devices
+    with default markers, mute buttons and volume sliders, per-app playback
+    streams, and "Raise maximum volume".
+  - **Bluetooth** — enable toggle, Connected and Available device lists with
+    battery, type, Connect and Disconnect.
+  - **Networks** — Wi‑Fi toggle, search, connected network with interface and
+    live ↓/↑ rates plus Disconnect, and nearby networks to connect to.
+  - **Power & Battery** — Power Profile slider (Saver/Balanced/Performance),
+    battery bar and state, battery health/threshold hint, Bluetooth battery,
+    manual sleep blocking and the list of sleep inhibitors with Unblock.
+  - **Status and Notifications** — Do Not Disturb plus the same StatusNotifier
+    icon grid as Plasma's tray, including tray pixmaps.
+  The header gear in each section opens its KDE System Settings module.
 - **Volume** — shown under the transport controls; controls the default
   PipeWire/PulseAudio sink with mute toggle.
-- **Settings & session** — the gear button opens inline settings (`Gap & Look`
-  and `Activities`); the timer button opens Quick Timer; logout, restart and
-  shutdown sit in the top-right header.
+- **Settings & session** — the gear button opens inline settings (`Gap & Look`,
+  `Activities` and `Tray`), the timer button opens Quick Timer, and the
+  system-tray bar below the island opens the drop-down tray settings; logout,
+  restart and shutdown sit in the top-right header.
 - **Placement** — follows the primary display chosen in System Settings
   (KScreen priority 1), resolved via `kscreen-doctor`.
 - **Hidden from capture** — the island excludes itself from screenshots and
@@ -55,10 +76,16 @@ display, and starts automatically at login.
 - **Logic:** C++ Qt 6 / KF6 (`src/`)
   - `MprisController` — MPRIS2 discovery, multi-player switching, interpolation, seeking, window focus
   - `AudioMonitor` — 5-band PipeWire/PulseAudio spectrum via `parec`
-  - `BrightnessMonitor` — sysfs backlight + PowerDevil D-Bus
+  - `AudioController` — output/input devices and per-app streams via `pactl -f json`
+  - `NetworkController` — Wi‑Fi state, nearby networks, rates and connecting via NetworkManager (`nmcli`)
+  - `BluetoothController` — adapter power and paired devices via BlueZ (`bluetoothctl`)
+  - `PowerController` — battery/health via UPower, profiles and sleep inhibitors via PowerDevil
+  - `NotificationController` — Do Not Disturb notification inhibition
+  - `StatusNotifierController` — StatusNotifier (tray icon) grid, including pixmap icons
+  - `BrightnessMonitor` — sysfs backlight + PowerDevil D-Bus, with brightness control
   - `SystemMonitor` — UPower & BlueZ alerts + desktop notifications
   - `SessionController` — Plasma Logout/Restart/Shutdown prompts
-  - `VolumeMonitor` — `wpctl`, falling back to `pactl`
+  - `VolumeMonitor` — `wpctl`, falling back to `pactl`, plus the sink name
   - `IslandScreen` — primary screen via KScreen priority & Wayland input masking
   - `IslandConfig` — `~/.config/dynamicislandrc` + top panel sync
   - `WallpaperColor` — wallpaper colour via Plasma D-Bus
@@ -70,6 +97,8 @@ display, and starts automatically at login.
 - KF6Config
 - LayerShellQt
 - A PipeWire or PulseAudio session for the volume controls
+- NetworkManager (`nmcli`), BlueZ (`bluetoothctl`) and PowerDevil for the
+  system tray page (each section degrades gracefully when missing)
 
 Fedora:
 
@@ -140,6 +169,23 @@ gdbus call --session --dest org.kde.KWin --object-path /Scripting/Script$id \
   --method org.kde.kwin.Script.run
 ```
 
+## Wi-Fi scanning permissions
+
+NetworkManager only allows Wi-Fi scans without authentication from processes
+attached to an active local login session. When the island is started through
+`systemd-run --user` (as `install.sh` does) or another session helper,
+NetworkManager returns only cached access points, so the Networks panel lists
+just the connected network.
+
+The island scans automatically on startup and whenever the Wi‑Fi panel opens.
+To let those scans succeed without a password for members of the `wheel` group,
+install the bundled polkit rule (the installer does this automatically):
+
+```bash
+sudo install -D -m 0644 packaging/polkit/50-dynamic-island-wifi-scan.rules \
+  /etc/polkit-1/rules.d/50-dynamic-island-wifi-scan.rules
+```
+
 ## Run
 
 ```bash
@@ -152,6 +198,12 @@ Testing aids:
 |---|---|
 | `DYNAMIC_ISLAND_EXPANDED=1` | start with the island expanded |
 | `DYNAMIC_ISLAND_NO_HOVER=1` | disable hover-to-open (click still opens) |
+| `DYNAMIC_ISLAND_SCREENSHOT=/path/out.png` | grab the island surface and quit |
+| `DYNAMIC_ISLAND_PAGE=0..3` | page to show for the screenshot (0 media, 1 timer, 2 settings, 3 tray) |
+| `DYNAMIC_ISLAND_SETTINGS_TAB=0..1` | settings tab for the screenshot (Gap & Look, Activities) |
+| `DYNAMIC_ISLAND_TRAY_SECTION=1..5` | open tray panel section (audio, Bluetooth, Wi‑Fi, power, status) |
+| `DYNAMIC_ISLAND_TRAY_DIRECTION=0..2` | button dock side for the screenshot (0 below, 1 left, 2 right) |
+| `DYNAMIC_ISLAND_SCREENSHOT_TARGET=tray` | grab the tray panel window instead of the island |
 
 ## Configuration
 
@@ -169,4 +221,8 @@ opacity=96
 reserveSpace=true
 # Gap between the screen edge and the island, 0 – 48 px
 topGap=26
+# Show the system tray bar below the island
+trayEnabled=true
+# Where the tray category buttons dock: 0 = below, 1 = left, 2 = right
+trayDirection=0
 ```

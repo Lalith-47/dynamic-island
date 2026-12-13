@@ -137,6 +137,14 @@ cmake --build "$SCRIPT_DIR/build" -j"$(nproc)"
 log "Installing Dynamic Island"
 cmake --install "$SCRIPT_DIR/build"
 
+if [[ -f "$SCRIPT_DIR/packaging/polkit/50-dynamic-island-wifi-scan.rules" \
+      && -d /etc/polkit-1/rules.d ]]; then
+    log "Allowing passwordless Wi-Fi scans for the wheel group (polkit)"
+    sudo install -D -m 0644 \
+        "$SCRIPT_DIR/packaging/polkit/50-dynamic-island-wifi-scan.rules" \
+        /etc/polkit-1/rules.d/50-dynamic-island-wifi-scan.rules
+fi
+
 if command -v kwriteconfig6 >/dev/null 2>&1; then
     log "Enabling KWin screen-capture exclusion script"
     kwriteconfig6 --file kwinrc --group Plugins \

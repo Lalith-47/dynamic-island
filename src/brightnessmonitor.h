@@ -19,6 +19,8 @@ public:
 
     int brightness() const { return m_brightness; }
 
+    Q_INVOKABLE void setBrightness(int percent);
+
 Q_SIGNALS:
     void brightnessChanged();
     void brightnessHud(int percent, const QString &iconName);
@@ -35,5 +37,6 @@ private:
     int m_maxBrightness = 0;
     int m_brightness = -1;
     bool m_initialized = false;
+    qint64 m_userSetAt = 0;
     QFileSystemWatcher *m_watcher = nullptr;
 };

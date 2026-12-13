@@ -19,6 +19,12 @@ VolumeMonitor::VolumeMonitor(QObject *parent)
     m_applyTimer->setInterval(25);
     connect(m_applyTimer, &QTimer::timeout, this, &VolumeMonitor::applyPendingVolume);
 
+    m_deviceTimer = new QTimer(this);
+    m_deviceTimer->setInterval(6000);
+    connect(m_deviceTimer, &QTimer::timeout, this, &VolumeMonitor::refreshDeviceName);
+    m_deviceTimer->start();
+    refreshDeviceName();
+
     refresh();
 }
 
@@ -146,4 +152,41 @@ void VolumeMonitor::toggleMute()
             {QStringLiteral("set-sink-mute"), QStringLiteral("@DEFAULT_SINK@"), QStringLiteral("toggle")});
     }
     QTimer::singleShot(60, this, &VolumeMonitor::refresh);
+}
+
+void VolumeMonitor::refreshDeviceName()
+{
+    auto *proc = new QProcess(this);
+    connect(proc, &QProcess::finished, this, [this, proc](int exitCode, QProcess::ExitStatus status) {
+        proc->deleteLater();
+        if (status != QProcess::NormalExit || exitCode != 0) {
+            return;
+        }
+        const QString output = QString::fromUtf8(proc->readAllStandardOutput());
+        static const QRegularExpression descriptionRegex(
+            QStringLiteral("node\\.description = \"([^\"]*)\""));
+        static const QRegularExpression nickRegex(
+            QStringLiteral("node\\.nick = \"([^\"]*)\""));
+        QString name;
+        const QRegularExpressionMatch descriptionMatch = descriptionRegex.match(output);
+        if (descriptionMatch.hasMatch()) {
+            name = descriptionMatch.captured(1).trimmed();
+        } else {
+            const QRegularExpressionMatch nickMatch = nickRegex.match(output);
+            if (nickMatch.hasMatch()) {
+                name = nickMatch.captured(1).trimmed();
+            }
+        }
+        if (!name.isEmpty() && name != m_deviceName) {
+            m_deviceName = name;
+            Q_EMIT deviceNameChanged();
+        }
+    });
+    proc->start(QStringLiteral("wpctl"),
+                {QStringLiteral("inspect"), QStringLiteral("@DEFAULT_AUDIO_SINK@")});
+}
+
+void VolumeMonitor::openSettings()
+{
+    QProcess::startDetached(QStringLiteral("kcmshell6"), {QStringLiteral("kcm_pulseaudio")});
 }

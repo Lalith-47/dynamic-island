@@ -1,9 +1,13 @@
 #include "brightnessmonitor.h"
 
 #include <QDBusConnection>
+#include <QDBusPendingCall>
+#include <QDBusMessage>
+#include <QDateTime>
 #include <QDir>
 #include <QFile>
 #include <QFileSystemWatcher>
+#include <QProcess>
 
 BrightnessMonitor::BrightnessMonitor(QObject *parent)
     : QObject(parent)
@@ -64,15 +68,43 @@ void BrightnessMonitor::onBacklightFileChanged()
     bool ok = false;
     const int curVal = QString::fromUtf8(curFile.readAll()).trimmed().toInt(&ok);
     if (ok) {
-        applyPercent(qRound(curVal * 100.0 / m_maxBrightness), m_initialized);
+        const bool userDriven = (QDateTime::currentMSecsSinceEpoch() - m_userSetAt) < 1500;
+        applyPercent(qRound(curVal * 100.0 / m_maxBrightness), m_initialized && !userDriven);
     }
+}
+
+void BrightnessMonitor::setBrightness(int percent)
+{
+    percent = qBound(0, percent, 100);
+    m_userSetAt = QDateTime::currentMSecsSinceEpoch();
+
+    if (!QProcess::startDetached(QStringLiteral("brightnessctl"),
+            {QStringLiteral("set"), QStringLiteral("%1%").arg(percent)})) {
+        if (!m_brightnessFile.isEmpty() && m_maxBrightness > 0) {
+            QFile file(m_brightnessFile);
+            if (file.open(QIODevice::WriteOnly | QIODevice::Truncate)) {
+                file.write(QByteArray::number(qRound(percent * m_maxBrightness / 100.0)));
+            }
+        } else {
+            QDBusMessage message = QDBusMessage::createMethodCall(
+                QStringLiteral("org.kde.Solid.PowerManagement"),
+                QStringLiteral("/org/kde/Solid/PowerManagement/Actions/BrightnessControl"),
+                QStringLiteral("org.kde.Solid.PowerManagement.Actions.BrightnessControl"),
+                QStringLiteral("setBrightnessSilent"));
+            message << percent;
+            QDBusConnection::sessionBus().asyncCall(message);
+        }
+    }
+
+    applyPercent(percent, false);
 }
 
 void BrightnessMonitor::onPowerDevilChanged(int value)
 {
     if (m_maxBrightness > 0) {
         const int percent = value <= 100 ? value : qRound(value * 100.0 / m_maxBrightness);
-        applyPercent(percent, m_initialized);
+        const bool userDriven = (QDateTime::currentMSecsSinceEpoch() - m_userSetAt) < 1500;
+        applyPercent(percent, m_initialized && !userDriven);
     }
 }
 

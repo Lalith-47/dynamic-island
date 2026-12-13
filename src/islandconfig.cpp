@@ -51,6 +51,8 @@ void IslandConfig::reloadOwnConfig()
     const bool nextHud = group.readEntry("hudEnabled", true);
     const bool nextTimer = group.readEntry("timerEnabled", true);
     const bool nextAlerts = group.readEntry("systemAlertsEnabled", true);
+    const bool nextTray = group.readEntry("trayEnabled", true);
+    const int nextTrayDirection = qBound(0, group.readEntry("trayDirection", 0), 2);
 
     const bool appChanged = (m_colorMode != nextMode || m_customColor != nextColor
                              || m_customAccent != nextAccent || m_customTextColor != nextText
@@ -79,12 +81,20 @@ void IslandConfig::reloadOwnConfig()
         Q_EMIT topGapChanged();
     }
 
-    const bool actChanged = (m_hudEnabled != nextHud || m_timerEnabled != nextTimer || m_systemAlertsEnabled != nextAlerts);
+    const bool actChanged = (m_hudEnabled != nextHud || m_timerEnabled != nextTimer
+                             || m_systemAlertsEnabled != nextAlerts || m_trayEnabled != nextTray);
     m_hudEnabled = nextHud;
     m_timerEnabled = nextTimer;
     m_systemAlertsEnabled = nextAlerts;
+    m_trayEnabled = nextTray;
+
+    const bool directionChanged = (m_trayDirection != nextTrayDirection);
+    m_trayDirection = nextTrayDirection;
     if (actChanged) {
         Q_EMIT activitiesChanged();
+    }
+    if (directionChanged) {
+        Q_EMIT trayDirectionChanged();
     }
 }
 
@@ -326,4 +336,25 @@ void IslandConfig::setSystemAlertsEnabled(bool enabled)
     m_systemAlertsEnabled = enabled;
     saveEntry("systemAlertsEnabled", m_systemAlertsEnabled);
     Q_EMIT activitiesChanged();
+}
+
+void IslandConfig::setTrayEnabled(bool enabled)
+{
+    if (m_trayEnabled == enabled) {
+        return;
+    }
+    m_trayEnabled = enabled;
+    saveEntry("trayEnabled", m_trayEnabled);
+    Q_EMIT activitiesChanged();
+}
+
+void IslandConfig::setTrayDirection(int direction)
+{
+    const int clamped = qBound(0, direction, 2);
+    if (m_trayDirection == clamped) {
+        return;
+    }
+    m_trayDirection = clamped;
+    saveEntry("trayDirection", m_trayDirection);
+    Q_EMIT trayDirectionChanged();
 }

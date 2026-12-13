@@ -723,7 +723,8 @@ Item {
             Repeater {
                 model: [
                     { label: qsTr("Gap & Look"), idx: 0 },
-                    { label: qsTr("Activities"), idx: 1 }
+                    { label: qsTr("Activities"), idx: 1 },
+                    { label: qsTr("Tray"), idx: 2 }
                 ]
 
                 delegate: Rectangle {
@@ -1244,10 +1245,12 @@ Item {
         }
 
         // Sub-tab 1: Section 3 Live Activities Toggles
-        ColumnLayout {
+        GridLayout {
             Layout.fillWidth: true
             Layout.fillHeight: true
-            spacing: 5
+            columns: 2
+            rowSpacing: 5
+            columnSpacing: 5
             visible: root.settingsTab === 1
 
             Repeater {
@@ -1255,18 +1258,18 @@ Item {
                     {
                         key: "hud",
                         title: qsTr("Volume & Brightness HUD"),
-                        desc: qsTr("Flash level bar in notch on change"),
+                        desc: qsTr("Level bar in the notch"),
                         enabled: root.config.hudEnabled
                     },
                     {
                         key: "timer",
                         title: qsTr("Quick Timer"),
-                        desc: qsTr("Countdown view & live notch badge"),
+                        desc: qsTr("Countdown & live badge"),
                         enabled: root.config.timerEnabled
                     },
                     {
                         key: "alerts",
-                        title: qsTr("Battery & Bluetooth Alerts"),
+                        title: qsTr("Battery & Bluetooth"),
                         desc: qsTr("Charger, low battery & device pills"),
                         enabled: root.config.systemAlertsEnabled
                     }
@@ -1277,7 +1280,7 @@ Item {
                     required property var modelData
 
                     Layout.fillWidth: true
-                    Layout.preferredHeight: 30
+                    Layout.preferredHeight: 42
                     radius: 8
                     color: actMouse.containsMouse
                            ? Qt.rgba(root.textColor.r, root.textColor.g, root.textColor.b, 0.08)
@@ -1285,49 +1288,37 @@ Item {
 
                     RowLayout {
                         anchors.fill: parent
-                        anchors.leftMargin: 10
-                        anchors.rightMargin: 8
-                        spacing: 8
+                        anchors.leftMargin: 9
+                        anchors.rightMargin: 7
+                        spacing: 6
 
                         ColumnLayout {
                             Layout.fillWidth: true
                             spacing: 0
 
                             Text {
+                                Layout.fillWidth: true
                                 text: actRow.modelData.title
                                 color: root.textColor
-                                font.pixelSize: 11
+                                font.pixelSize: 10
                                 font.bold: true
+                                elide: Text.ElideRight
                             }
                             Text {
+                                Layout.fillWidth: true
                                 text: actRow.modelData.desc
                                 color: Qt.rgba(root.textColor.r, root.textColor.g, root.textColor.b, 0.55)
-                                font.pixelSize: 10
+                                font.pixelSize: 9
                                 elide: Text.ElideRight
-                                Layout.fillWidth: true
                             }
                         }
 
-                        // Compact pill switch
-                        Rectangle {
-                            Layout.preferredWidth: 34
-                            Layout.preferredHeight: 18
-                            radius: 9
-                            color: actRow.modelData.enabled
-                                   ? Qt.rgba(root.accentColor.r, root.accentColor.g, root.accentColor.b, 0.85)
-                                   : Qt.rgba(root.textColor.r, root.textColor.g, root.textColor.b, 0.18)
-
-                            Behavior on color { ColorAnimation { duration: 130 } }
-
-                            Rectangle {
-                                width: 14
-                                height: 14
-                                radius: 7
-                                y: 2
-                                x: actRow.modelData.enabled ? 18 : 2
-                                color: "#ffffff"
-                                Behavior on x { NumberAnimation { duration: 130; easing.type: Easing.OutCubic } }
-                            }
+                        ToggleSwitch {
+                            Layout.alignment: Qt.AlignVCenter
+                            checked: actRow.modelData.enabled
+                            interactive: false
+                            accentColor: root.accentColor
+                            textColor: root.textColor
                         }
                     }
 
@@ -1348,6 +1339,132 @@ Item {
                     }
                 }
             }
+        }
+
+        // Sub-tab 2: System tray bar + panel placement
+        ColumnLayout {
+            Layout.fillWidth: true
+            Layout.fillHeight: true
+            spacing: 6
+            visible: root.settingsTab === 2
+
+            RowLayout {
+                Layout.fillWidth: true
+                spacing: 8
+
+                ToggleSwitch {
+                    checked: root.config.trayEnabled
+                    accentColor: root.accentColor
+                    textColor: root.textColor
+                    onToggled: root.config.trayEnabled = !root.config.trayEnabled
+                }
+
+                ColumnLayout {
+                    Layout.fillWidth: true
+                    spacing: 0
+
+                    Text {
+                        Layout.fillWidth: true
+                        text: qsTr("Show system tray bar")
+                        color: root.textColor
+                        font.pixelSize: 11
+                        font.bold: true
+                    }
+                    Text {
+                        Layout.fillWidth: true
+                        text: qsTr("Quick controls attached under the island")
+                        color: Qt.rgba(root.textColor.r, root.textColor.g, root.textColor.b, 0.55)
+                        font.pixelSize: 9
+                        elide: Text.ElideRight
+                    }
+                }
+            }
+
+            RowLayout {
+                Layout.fillWidth: true
+                Layout.topMargin: 2
+                spacing: 5
+
+                Text {
+                    Layout.preferredWidth: 58
+                    text: qsTr("Placement")
+                    color: Qt.rgba(root.textColor.r, root.textColor.g, root.textColor.b, 0.6)
+                    font.pixelSize: 10
+                    verticalAlignment: Text.AlignVCenter
+                }
+
+                Repeater {
+                    model: [
+                        { label: qsTr("Below"), idx: 0, icon: "arrow-down-symbolic" },
+                        { label: qsTr("Left"), idx: 1, icon: "arrow-left-symbolic" },
+                        { label: qsTr("Right"), idx: 2, icon: "arrow-right-symbolic" }
+                    ]
+
+                    delegate: Rectangle {
+                        id: dirChip
+                        required property var modelData
+                        readonly property bool active: root.config.trayDirection === modelData.idx
+
+                        implicitWidth: dirRow.width + 12
+                        implicitHeight: 20
+                        radius: 10
+                        color: active
+                               ? Qt.rgba(root.accentColor.r, root.accentColor.g, root.accentColor.b, 0.25)
+                               : (dirMouse.containsMouse
+                                  ? Qt.rgba(root.textColor.r, root.textColor.g, root.textColor.b, 0.12)
+                                  : Qt.rgba(root.textColor.r, root.textColor.g, root.textColor.b, 0.06))
+                        border.width: 1
+                        border.color: active
+                                      ? Qt.rgba(root.accentColor.r, root.accentColor.g, root.accentColor.b, 0.55)
+                                      : Qt.rgba(root.textColor.r, root.textColor.g, root.textColor.b, 0.10)
+
+                        Row {
+                            id: dirRow
+                            anchors.centerIn: parent
+                            spacing: 4
+
+                            Kirigami.Icon {
+                                anchors.verticalCenter: parent.verticalCenter
+                                width: 12
+                                height: 12
+                                source: dirChip.modelData.icon
+                                color: dirChip.active ? root.accentColor
+                                                      : Qt.rgba(root.textColor.r, root.textColor.g, root.textColor.b, 0.75)
+                            }
+
+                            Text {
+                                anchors.verticalCenter: parent.verticalCenter
+                                text: dirChip.modelData.label
+                                color: dirChip.active
+                                       ? root.accentColor
+                                       : Qt.rgba(root.textColor.r, root.textColor.g, root.textColor.b, 0.80)
+                                font.pixelSize: 10
+                                font.bold: dirChip.active
+                            }
+                        }
+
+                        MouseArea {
+                            id: dirMouse
+                            anchors.fill: parent
+                            hoverEnabled: true
+                            cursorShape: Qt.PointingHandCursor
+                            onClicked: root.config.trayDirection = dirChip.modelData.idx
+                        }
+                    }
+                }
+
+                Item { Layout.fillWidth: true }
+            }
+
+            Text {
+                Layout.fillWidth: true
+                text: qsTr("The category buttons dock on this side of the island. Below: the panel opens under the clicked button. Left/right: panels align with the volume button. A spring animation runs on open.")
+                color: Qt.rgba(root.textColor.r, root.textColor.g, root.textColor.b, 0.45)
+                font.pixelSize: 9
+                wrapMode: Text.WordWrap
+            }
+
+            Item { Layout.fillHeight: true }
         }
     }
 
