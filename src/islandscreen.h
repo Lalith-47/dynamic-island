@@ -1,0 +1,64 @@
+#pragma once
+
+#include <QHash>
+#include <QObject>
+#include <QRect>
+#include <QScreen>
+#include <QString>
+
+class QQuickWindow;
+
+/**
+ * Resolves the *primary* display as configured in System Settings
+ * (KScreen priority 1) and exposes it to QML.
+ *
+ * Note: QGuiApplication::primaryScreen() is not reliable for this —
+ * on this machine it reports eDP-1 while KScreen's primary output
+ * (priority 1) is HDMI-A-1. We therefore ask kscreen-doctor which
+ * output has priority 1 and match it against the Qt screens.
+ *
+ * When a QQuickWindow is attached, its LayerShellQt surface is pinned
+ * to the same screen, so the overlay lands on the primary display.
+ */
+class IslandScreen : public QObject
+{
+    Q_OBJECT
+    Q_PROPERTY(QScreen *primaryScreen READ primaryScreen NOTIFY primaryScreenChanged)
+    Q_PROPERTY(QRect geometry READ geometry NOTIFY geometryChanged)
+    Q_PROPERTY(QRect availableGeometry READ availableGeometry NOTIFY geometryChanged)
+
+public:
+    explicit IslandScreen(QObject *parent = nullptr);
+
+    QScreen *primaryScreen() const { return m_primary; }
+    QRect geometry() const;
+    QRect availableGeometry() const;
+
+    /** Attach a QML window whose layer-shell surface should follow this screen. */
+    Q_INVOKABLE void attachWindow(QQuickWindow *window);
+
+    /**
+     * Restrict pointer/touch input on @p window to the given rectangle so
+     * transparent padding around the morphing notch passes clicks through.
+     */
+    Q_INVOKABLE void setInputMask(QQuickWindow *window, int x, int y, int width, int height);
+
+public slots:
+    void refresh();
+
+Q_SIGNALS:
+    void primaryScreenChanged();
+    void geometryChanged();
+
+protected:
+    bool eventFilter(QObject *watched, QEvent *event) override;
+
+private:
+    void setPrimary(QScreen *screen);
+    void applyToWindows();
+    QString kscreenPrimaryName() const;
+
+    QScreen *m_primary = nullptr;
+    QList<QQuickWindow *> m_windows;
+    QHash<QQuickWindow *, QRect> m_masks;
+};

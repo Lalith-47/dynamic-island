@@ -1,0 +1,144 @@
+# Dynamic Island
+
+A standalone floating "Dynamic Island" for KDE Plasma 6 on Wayland.
+
+It is **not** a plasmoid and does not need a panel: it runs as its own
+process, draws a layer-shell overlay at the top centre of your primary
+display, and starts automatically at login.
+
+![Collapsed island](docs/screenshot-collapsed.png)
+
+![Expanded island](docs/screenshot-expanded.png)
+
+## Behaviour
+
+- **Collapsed** — a top-attached liquid/waterdrop notch (264 × 34, including
+  concave top ears) with a circular, spinning album cover on the left, the
+  short date/time in the centre (`6:52 PM | 12/13/26`) and an animated
+  waveform on the right. The artwork is clipped by a Canvas circle, so it is
+  always a perfect circle.
+- **Hover** — gently swells on contact and smoothly blooms into the compact
+  expanded island (468 × 148). Moving the pointer outside the open island
+  collapses it automatically.
+- **Click outside** — a transparent full-screen catcher beneath the island
+  also dismisses it immediately. `Esc` collapses it too.
+- **Media** — reads any MPRIS2 player on the session bus (browser YouTube,
+  Spotify, VLC, mpv, Elisa…): title, artist, album art, elapsed/total
+  duration, progress and playback controls.
+  - The title marquee slides back and forth when it does not fit.
+  - The album cover spins faster while playing, slower while paused.
+  - Transport buttons and the volume row are centred next to the artwork.
+- **Volume** — shown under the transport controls; controls the default
+  PipeWire/PulseAudio sink with mute toggle.
+- **Settings & session** — the gear button opens an inline settings panel
+  (top gap and top-space reservation); logout, restart and shutdown sit in
+  the expanded header.
+- **Placement** — follows the primary display chosen in System Settings
+  (KScreen priority 1), resolved via `kscreen-doctor`.
+- **Hidden from capture** — the island excludes itself from screenshots and
+  screen recordings on startup (via KWin scripting), so it never appears in
+  them and cannot be picked as a capture source.
+- **No overlap** — the collapsed height is reserved at the top edge
+  (`exclusionZone`), so maximized windows do not run underneath the island.
+  The expanded panel still floats above them temporarily.
+
+## Stack
+
+- **UI:** QML (`qml/`), compiled into the binary as a Qt resource
+- **Logic:** C++ Qt 6 / KF6 (`src/`)
+  - `MprisController` — MPRIS2 discovery, metadata, controls, seeking
+  - `VolumeMonitor` — `wpctl`, falling back to `pactl`
+  - `IslandScreen` — primary screen via KScreen priority
+  - `IslandConfig` — `~/.config/dynamicislandrc`
+  - `WallpaperColor` — wallpaper colour via Plasma D-Bus
+
+## Requirements
+
+- KDE Plasma 6 on Wayland with KWin (developed against Plasma 6.8.4)
+- Qt 6.5+ (developed against 6.11.2): Core, Gui, Qml, Quick, DBus
+- KF6Config
+- LayerShellQt
+- A PipeWire or PulseAudio session for the volume controls
+
+Fedora:
+
+```bash
+sudo dnf install cmake gcc-c++ qt6-qtbase-devel qt6-qtdeclarative-devel \
+  kf6-kconfig-devel layer-shell-qt-devel
+```
+
+## Build & install
+
+```bash
+cmake -S . -B build -DCMAKE_BUILD_TYPE=Release
+cmake --build build -j4
+cmake --install build
+```
+
+The install prefix defaults to `~/.local`, so nothing needs root.
+
+Installs:
+
+| Path | Contents |
+|---|---|
+| `~/.local/bin/dynamic-island` | executable |
+| `~/.local/share/applications/dynamic-island.desktop` | app launcher |
+| `~/.config/autostart/dynamic-island.desktop` | start at login |
+| `~/.local/share/kwin/scripts/dynamic-island-capture-guard/` | KWin script |
+
+## Screen-capture exclusion
+
+KWin 6.8 has no client-side API for this, so the app asks KWin's scripting
+engine to mark its window (`resourceClass == "dynamic-island"`) with
+`excludeFromCapture = true` shortly after startup. A KWin script package is
+also installed for good measure.
+
+Enable it once (the installer does this automatically):
+
+```bash
+kwriteconfig6 --file kwinrc --group Plugins \
+  --key dynamic-island-capture-guardEnabled true --notify
+```
+
+It loads with KWin at login. To activate it without logging out, load it
+manually:
+
+```bash
+id=$(gdbus call --session --dest org.kde.KWin --object-path /Scripting \
+  --method org.kde.kwin.Scripting.loadScript \
+  "$HOME/.local/share/kwin/scripts/dynamic-island-capture-guard/contents/code/main.js" \
+  dynamic-island-capture-guard | tr -dc '0-9')
+gdbus call --session --dest org.kde.KWin --object-path /Scripting/Script$id \
+  --method org.kde.kwin.Script.run
+```
+
+## Run
+
+```bash
+~/.local/bin/dynamic-island
+```
+
+Testing aids:
+
+| Variable | Effect |
+|---|---|
+| `DYNAMIC_ISLAND_EXPANDED=1` | start with the island expanded |
+| `DYNAMIC_ISLAND_NO_HOVER=1` | disable hover-to-open (click still opens) |
+
+## Configuration
+
+`~/.config/dynamicislandrc`:
+
+```ini
+[General]
+# 0 = Plasma color scheme, 1 = wallpaper colour, 2 = custom
+colorMode=0
+customColor=#111115
+customAccent=#ff6b45
+# 35 – 100
+opacity=96
+# Keep maximized windows below the island
+reserveSpace=true
+# Gap between the screen edge and the island, 0 – 48 px
+topGap=26
+```

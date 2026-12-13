@@ -1,0 +1,13 @@
+{
+    "KPackageStructure": "KWin/Script",
+    "KPlugin": {
+        "Name": "Dynamic Island Capture Guard",
+        "Description": "Keeps the Dynamic Island out of screenshots and screen recordings",
+        "Id": "dynamic-island-capture-guard",
+        "License": "MIT",
+        "Version": "1.0",
+        "EnabledByDefault": true
+    },
+    "X-Plasma-API": "javascript",
+    "X-Plasma-MainScript": "code/main.js"
+}

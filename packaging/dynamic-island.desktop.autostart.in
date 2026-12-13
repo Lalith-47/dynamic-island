@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=Dynamic Island
+Comment=Floating media island for KDE Plasma
+Exec=@ISLAND_EXEC@
+Icon=preferences-desktop
+Terminal=false
+X-GNOME-Autostart-enabled=true
+X-KDE-autostart-after=panel
+OnlyShowIn=KDE;

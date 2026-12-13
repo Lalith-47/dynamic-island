@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=Dynamic Island
+Comment=Floating media island for KDE Plasma
+Exec=@ISLAND_EXEC@
+Icon=preferences-desktop
+Terminal=false
+Categories=Utility;
+X-KDE-Wayland-Interfaces=org_kde_plasma_shell
+NoDisplay=false
