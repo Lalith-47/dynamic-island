@@ -14,7 +14,7 @@ display, and starts automatically at login.
 
 - **Collapsed** — a top-attached liquid/waterdrop notch (264 × 34, including
   concave top ears) with a circular, spinning album cover on the left, the
-  short date/time in the centre (`6:52 PM | 12/13/26`) and an animated
+  short date/time in the centre (`6:52 PM | Sun, Dec 13`) and an animated
   waveform on the right. The artwork is clipped by a Canvas circle, so it is
   always a perfect circle.
 - **Hover** — gently swells on contact and smoothly blooms into the compact

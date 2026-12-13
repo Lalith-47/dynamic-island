@@ -100,28 +100,53 @@ Item {
         }
     }
 
-    // ---------- centred short date/time ----------
-    Text {
-        id: clock
+    // ---------- centred time & date ----------
+    Row {
+        id: clockRow
         anchors.centerIn: parent
-        color: root.textColor
-        font.pixelSize: 11
-        font.bold: true
-        text: ""
+        spacing: 6
+
+        property string timeText: ""
+        property string dateText: ""
 
         function updateTime() {
             const now = new Date();
-            text = Qt.formatTime(now, "h:mm AP") + " | " + Qt.formatDate(now, "M/d/yy");
+            timeText = Qt.formatTime(now, "h:mm AP");
+            dateText = Qt.formatDate(now, "ddd, MMM d");
         }
 
         Component.onCompleted: updateTime()
+
+        Text {
+            anchors.verticalCenter: parent.verticalCenter
+            color: root.textColor
+            font.pixelSize: 11
+            font.bold: true
+            text: clockRow.timeText
+        }
+
+        Rectangle {
+            anchors.verticalCenter: parent.verticalCenter
+            width: 1
+            height: 10
+            radius: 0.5
+            color: Qt.rgba(root.textColor.r, root.textColor.g, root.textColor.b, 0.28)
+        }
+
+        Text {
+            anchors.verticalCenter: parent.verticalCenter
+            color: Qt.rgba(root.textColor.r, root.textColor.g, root.textColor.b, 0.72)
+            font.pixelSize: 11
+            font.weight: Font.Medium
+            text: clockRow.dateText
+        }
     }
 
     Timer {
         interval: 1000
         running: true
         repeat: true
-        onTriggered: clock.updateTime()
+        onTriggered: clockRow.updateTime()
     }
 
     // ---------- waveform ----------

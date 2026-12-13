@@ -16,7 +16,7 @@ Item {
     property color textColor: "#f5f5f7"
     property color accentColor: Kirigami.Theme.highlightColor
     property bool settingsOpen: false
-    readonly property bool interacting: volumeSlider.pressed || gapSlider.pressed
+    readonly property bool interacting: volumeSlider.pressed || gapSlider.pressed || progressMouse.pressed
 
     signal sessionActionTriggered
 
@@ -24,15 +24,6 @@ Item {
         if (!visible) {
             settingsOpen = false;
         }
-    }
-
-    property string dateLabel: Qt.formatDate(new Date(), "ddd, MMM d")
-
-    Timer {
-        interval: 30000
-        running: root.visible
-        repeat: true
-        onTriggered: root.dateLabel = Qt.formatDate(new Date(), "ddd, MMM d")
     }
 
     RowLayout {
@@ -219,67 +210,155 @@ Item {
                 }
             }
 
-            RowLayout {
+            Text {
                 Layout.fillWidth: true
-                spacing: 8
-
-                Text {
-                    Layout.fillWidth: true
-                    text: root.player.artist !== "" ? root.player.artist
-                          : (root.player.hasPlayer ? "" : qsTr("Play something to see it here"))
-                    color: root.accentColor
-                    font.pixelSize: 11
-                    elide: Text.ElideRight
-                    maximumLineCount: 1
-                }
-
-                Text {
-                    text: root.dateLabel
-                    color: Qt.rgba(root.textColor.r, root.textColor.g, root.textColor.b, 0.55)
-                    font.pixelSize: 11
-                    font.weight: Font.Medium
-                }
+                text: root.player.artist !== "" ? root.player.artist
+                      : (root.player.hasPlayer ? "" : qsTr("Play something to see it here"))
+                color: root.accentColor
+                font.pixelSize: 11
+                elide: Text.ElideRight
+                maximumLineCount: 1
+                visible: text !== ""
             }
 
             Item { Layout.fillHeight: true }
 
-            // Progress bar
+            // Interactive YouTube-style progress scrubber
             Item {
+                id: progressContainer
                 Layout.fillWidth: true
-                Layout.preferredHeight: 3
+                Layout.preferredHeight: 12
 
-                Rectangle {
-                    anchors.fill: parent
-                    radius: 1.5
-                    color: Qt.rgba(root.textColor.r, root.textColor.g, root.textColor.b, 0.18)
+                readonly property bool seekEnabled: root.player.hasPlayer && root.player.length > 0 && root.player.canSeek
+                readonly property bool active: progressMouse.containsMouse || progressMouse.pressed
+                property real scrubRatio: 0.0
+                property real hoverRatio: 0.0
+                readonly property real displayedRatio: progressMouse.pressed ? scrubRatio : root.player.progress
+
+                Item {
+                    id: progressTrack
+                    anchors.verticalCenter: parent.verticalCenter
+                    width: parent.width
+                    height: progressContainer.active && progressContainer.seekEnabled ? 5 : 3
+
+                    Behavior on height { NumberAnimation { duration: 120; easing.type: Easing.OutCubic } }
+
+                    Rectangle {
+                        anchors.fill: parent
+                        radius: height / 2
+                        color: Qt.rgba(root.textColor.r, root.textColor.g, root.textColor.b, 0.18)
+                    }
+
+                    // Hover ghost preview fill
+                    Rectangle {
+                        height: parent.height
+                        width: parent.width * progressContainer.hoverRatio
+                        radius: height / 2
+                        color: Qt.rgba(root.textColor.r, root.textColor.g, root.textColor.b, 0.28)
+                        visible: progressMouse.containsMouse && !progressMouse.pressed && progressContainer.seekEnabled
+                    }
+
+                    // Active playback / scrub fill
+                    Rectangle {
+                        height: parent.height
+                        width: parent.width * progressContainer.displayedRatio
+                        radius: height / 2
+                        color: progressContainer.active && progressContainer.seekEnabled ? root.accentColor : root.textColor
+                        Behavior on width {
+                            enabled: !progressMouse.pressed
+                            NumberAnimation { duration: 220 }
+                        }
+                    }
                 }
 
+                // Scrubber thumb knob
                 Rectangle {
-                    width: parent.width * root.player.progress
-                    height: parent.height
-                    radius: 1.5
+                    id: progressThumb
+                    width: 11
+                    height: 11
+                    radius: 5.5
+                    anchors.verticalCenter: progressTrack.verticalCenter
+                    x: Math.max(0, Math.min(progressContainer.width - width,
+                                            progressContainer.width * progressContainer.displayedRatio - width / 2))
                     color: root.textColor
-                    Behavior on width { NumberAnimation { duration: 250 } }
+                    border.width: 1.5
+                    border.color: root.accentColor
+                    scale: progressMouse.pressed ? 1.22 : (progressContainer.active && progressContainer.seekEnabled ? 1.0 : 0.0)
+                    visible: scale > 0.01
+
+                    Behavior on scale { NumberAnimation { duration: 120; easing.type: Easing.OutCubic } }
+                }
+
+                // Floating preview timestamp above cursor/thumb
+                Rectangle {
+                    id: previewPill
+                    readonly property real previewRatio: progressMouse.pressed ? progressContainer.scrubRatio : progressContainer.hoverRatio
+                    visible: progressContainer.active && progressContainer.seekEnabled
+                    width: previewLabel.implicitWidth + 10
+                    height: 16
+                    radius: 5
+                    y: -15
+                    x: Math.max(0, Math.min(progressContainer.width - width,
+                                            progressContainer.width * previewRatio - width / 2))
+                    color: Qt.rgba(0.06, 0.06, 0.08, 0.94)
+                    border.width: 1
+                    border.color: Qt.rgba(root.textColor.r, root.textColor.g, root.textColor.b, 0.16)
+                    z: 3
+
+                    Text {
+                        id: previewLabel
+                        anchors.centerIn: parent
+                        text: root.player.formatDuration(Math.round(root.player.length * previewPill.previewRatio))
+                        color: root.textColor
+                        font.pixelSize: 9
+                        font.bold: true
+                        font.family: "monospace"
+                    }
                 }
 
                 MouseArea {
+                    id: progressMouse
                     anchors.fill: parent
                     anchors.topMargin: -4
                     anchors.bottomMargin: -4
-                    enabled: root.player.hasPlayer && root.player.length > 0
+                    enabled: progressContainer.seekEnabled
+                    hoverEnabled: true
                     cursorShape: Qt.PointingHandCursor
-                    onClicked: mouse => {
-                        const ratio = Math.max(0, Math.min(1, mouse.x / width));
-                        root.player.seekRelative(Math.round(root.player.length * ratio) - root.player.position);
+
+                    function ratioAt(mx) {
+                        return Math.max(0, Math.min(1, mx / width));
+                    }
+
+                    onPressed: mouse => {
+                        progressContainer.scrubRatio = ratioAt(mouse.x);
+                        progressContainer.hoverRatio = progressContainer.scrubRatio;
+                    }
+                    onPositionChanged: mouse => {
+                        const r = ratioAt(mouse.x);
+                        progressContainer.hoverRatio = r;
+                        if (pressed) {
+                            progressContainer.scrubRatio = r;
+                        }
+                    }
+                    onReleased: mouse => {
+                        const r = ratioAt(mouse.x);
+                        progressContainer.scrubRatio = r;
+                        root.player.seekTo(Math.round(root.player.length * r));
+                    }
+                    onWheel: wheel => {
+                        const step = wheel.angleDelta.y > 0 ? 5000 : -5000;
+                        root.player.seekTo(root.player.position + step);
                     }
                 }
             }
 
             RowLayout {
                 Layout.fillWidth: true
-                Layout.topMargin: 1
+                Layout.topMargin: -2
                 Text {
-                    text: root.player.formattedPosition
+                    text: progressMouse.pressed
+                          ? root.player.formatDuration(Math.round(root.player.length * progressContainer.scrubRatio))
+                          : root.player.formattedPosition
                     color: root.accentColor
                     font.pixelSize: 10
                     font.family: "monospace"
@@ -406,7 +485,9 @@ Item {
         Text {
             Layout.fillWidth: true
             Layout.leftMargin: 24
-            text: qsTr("Space reserved above maximized windows (0 px = no gap)")
+            text: root.config.hasTopPanel && root.config.alignTopPanel
+                  ? qsTr("All top panels (34 px) share this gap above windows")
+                  : qsTr("Space reserved above maximized windows (0 px = no gap)")
             color: Qt.rgba(root.textColor.r, root.textColor.g, root.textColor.b, 0.58)
             font.pixelSize: 11
             elide: Text.ElideRight
@@ -447,15 +528,58 @@ Item {
 
         RowLayout {
             Layout.alignment: Qt.AlignHCenter
-            spacing: 8
+            spacing: 6
+
+            Rectangle {
+                id: alignChip
+                visible: root.config.hasTopPanel
+                readonly property bool active: root.config.alignTopPanel
+
+                implicitWidth: alignText.implicitWidth + 14
+                implicitHeight: 22
+                radius: 11
+                color: active
+                       ? Qt.rgba(root.accentColor.r, root.accentColor.g, root.accentColor.b, 0.25)
+                       : (alignMouse.containsMouse
+                          ? Qt.rgba(root.textColor.r, root.textColor.g, root.textColor.b, 0.12)
+                          : Qt.rgba(root.textColor.r, root.textColor.g, root.textColor.b, 0.06))
+                border.width: 1
+                border.color: active
+                              ? Qt.rgba(root.accentColor.r, root.accentColor.g, root.accentColor.b, 0.55)
+                              : Qt.rgba(root.textColor.r, root.textColor.g, root.textColor.b, 0.10)
+
+                Text {
+                    id: alignText
+                    anchors.centerIn: parent
+                    text: qsTr("Align Panel")
+                    color: alignChip.active ? root.accentColor : Qt.rgba(root.textColor.r, root.textColor.g, root.textColor.b, 0.82)
+                    font.pixelSize: 10
+                    font.bold: alignChip.active
+                }
+
+                MouseArea {
+                    id: alignMouse
+                    anchors.fill: parent
+                    hoverEnabled: true
+                    cursorShape: Qt.PointingHandCursor
+                    onClicked: root.config.alignTopPanel = !root.config.alignTopPanel
+                }
+            }
 
             Repeater {
-                model: [
-                    { label: qsTr("Flush (0)"), value: 0 },
-                    { label: qsTr("Tight (20)"), value: 20 },
-                    { label: qsTr("Subtle (26)"), value: 26 },
-                    { label: qsTr("Island (34)"), value: 34 }
-                ]
+                model: (root.config.hasTopPanel && root.config.alignTopPanel)
+                       ? [
+                           { label: qsTr("Touch (34)"), value: 34 },
+                           { label: qsTr("Subtle (38)"), value: 38 },
+                           { label: qsTr("Medium (42)"), value: 42 },
+                           { label: qsTr("Airy (46)"), value: 46 }
+                       ]
+                       : [
+                           { label: qsTr("Flush (0)"), value: 0 },
+                           { label: qsTr("Tight (20)"), value: 20 },
+                           { label: qsTr("Subtle (26)"), value: 26 },
+                           { label: qsTr("Island (34)"), value: 34 }
+                       ]
 
                 delegate: Rectangle {
                     id: presetChip

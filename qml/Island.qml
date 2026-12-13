@@ -37,7 +37,12 @@ Window {
     // ---------- layer shell: standalone top-centre overlay ----------
     LayerShell.Window.layer: LayerShell.Window.LayerOverlay
     LayerShell.Window.anchors: LayerShell.Window.AnchorTop
-    LayerShell.Window.exclusionZone: config.reserveSpace ? config.topGap : 0
+    LayerShell.Window.exclusionZone: {
+        if (config.hasTopPanel && !config.alignTopPanel) {
+            return -1;
+        }
+        return (config.reserveSpace && config.topGap > 0) ? config.topGap : -1;
+    }
     LayerShell.Window.screen: screenInfo.primaryScreen
     LayerShell.Window.wantsToBeOnActiveScreen: false
     LayerShell.Window.keyboardInteractivity: LayerShell.Window.KeyboardInteractivityNone
