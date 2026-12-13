@@ -22,7 +22,7 @@ Window {
 
     property bool expanded: false
     property bool pointerHovering: false
-    property real hoverSwell: (!expanded && pointerHovering) ? 1.0 : 0.0
+    property real hoverSwell: (!expanded && pointerHovering && config.hoverToOpen) ? 1.0 : 0.0
 
     // Section 3 transient HUD & System Alert state
     property bool hudActive: false
@@ -289,8 +289,20 @@ Window {
         updateInputMask();
     }
 
+    Connections {
+        target: config
+        function onHoverToOpenChanged() {
+            if (!config.hoverToOpen) {
+                hoverTimer.stop();
+                hoverCollapseTimer.stop();
+            } else {
+                win.updateHoverCollapse();
+            }
+        }
+    }
+
     function updateHoverCollapse() {
-        if (!win.expanded) {
+        if (!win.expanded || !config.hoverToOpen) {
             hoverCollapseTimer.stop();
             return;
         }
@@ -314,7 +326,7 @@ Window {
         interval: 140
         repeat: false
         onTriggered: {
-            if (win.expanded && !shellHover.hovered && !expandedView.interacting) {
+            if (win.expanded && config.hoverToOpen && !shellHover.hovered && !expandedView.interacting) {
                 win.expanded = false;
             }
         }
@@ -324,7 +336,7 @@ Window {
     MouseArea {
         anchors.fill: parent
         enabled: win.expanded
-        onClicked: win.expanded = false
+        onPressed: win.expanded = false
     }
 
     // ---------- single continuous morphing liquid notch ----------
@@ -503,7 +515,7 @@ Window {
         // with child button clicks or slider drags.
         HoverHandler {
             id: shellHover
-            enabled: win.expanded
+            enabled: win.expanded && config.hoverToOpen
             onHoveredChanged: win.updateHoverCollapse()
         }
 
@@ -604,7 +616,7 @@ Window {
         MouseArea {
             anchors.fill: parent
             acceptedButtons: Qt.LeftButton | Qt.RightButton | Qt.MiddleButton
-            onClicked: {
+            onPressed: {
                 if (clickCatcher.armed) {
                     win.expanded = false;
                 }
@@ -613,7 +625,7 @@ Window {
 
         Timer {
             id: armTimer
-            interval: 350
+            interval: 120
             repeat: false
             onTriggered: clickCatcher.armed = true
         }
