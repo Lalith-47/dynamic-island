@@ -24,6 +24,9 @@ Window {
     property bool pointerHovering: false
     property bool trayHovered: false
     property int traySection: -1
+    property bool notificationPanelOpen: false
+    readonly property bool bellVisible: !win.expanded && config.notificationsEnabled
+                                        && notifications.hasUnread && !notifications.dnd
     // The hover feedback is independent of "open on hover": hovering always
     // gives the collapsed pill a small springy bounce so it feels alive, but
     // the island only opens on hover when hoverToOpen is enabled (a click
@@ -65,6 +68,7 @@ Window {
         }
         return (config.reserveSpace && config.topGap > 0) ? config.topGap : -1;
     }
+    LayerShell.Window.onExclusionZoneChanged: win.requestUpdate()
     LayerShell.Window.screen: screenInfo.primaryScreen
     LayerShell.Window.wantsToBeOnActiveScreen: false
     LayerShell.Window.keyboardInteractivity: (win.expanded && expandedView.needsKeyboard)
@@ -124,6 +128,14 @@ Window {
     BluetoothController { id: bluetooth }
     PowerController { id: power }
     NotificationController { id: notifications }
+
+    // The Notifs settings toggle holds a notification-server inhibition so
+    // Plasma does not draw its own popup banners next to the island.
+    Binding {
+        target: notifications
+        property: "popupsDisabled"
+        value: config.disableNotificationPopups
+    }
     AudioController { id: audio }
     StatusNotifierController { id: statusNotifier }
 
@@ -298,8 +310,22 @@ Window {
                                         expandedHeight + 6);
             }
         } else {
-            const mx = Math.round((win.width - activeCollapsedWidth) / 2) - 6;
-            screenInfo.setInputMask(win, mx, 0, activeCollapsedWidth + 12, collapsedHeight + 6);
+            let left = Math.round((win.width - activeCollapsedWidth) / 2) - 6;
+            let right = left + activeCollapsedWidth + 12;
+            const top = 0;
+            let bottom = collapsedHeight + 6;
+            if (win.bellVisible && !collapseTransition.running) {
+                if (config.notificationDirection === 0) {
+                    bottom = Math.max(bottom, notificationBell.y + notificationBell.height + 6);
+                } else if (config.notificationDirection === 1) {
+                    left = Math.min(left, Math.max(0, notificationBell.x - 6));
+                } else {
+                    right = Math.max(right, Math.min(win.width,
+                                                     notificationBell.x + notificationBell.width + 6));
+                }
+            }
+            screenInfo.setInputMask(win, Math.round(left), top,
+                                    Math.round(right - left), Math.round(bottom - top));
         }
     }
 
@@ -315,9 +341,22 @@ Window {
         screenInfo.setInputMask(trayWindow, mx, my, maskWidth, maskHeight);
     }
 
+    function updateNotificationMask() {
+        if (!notificationWindow.visible) {
+            screenInfo.setInputMask(notificationWindow, 0, 0, 1, 1);
+            return;
+        }
+        const mx = Math.round(Math.max(0, notificationWindow.panelX - 4));
+        const my = Math.round(Math.max(0, notificationWindow.panelY - 4));
+        const maskWidth = Math.min(notificationPanel.width + 8, notificationWindow.width - mx);
+        const maskHeight = Math.min(notificationPanel.height + 8, notificationWindow.height - my);
+        screenInfo.setInputMask(notificationWindow, mx, my, maskWidth, maskHeight);
+    }
+
     Component.onCompleted: {
         updateInputMask();
         updateTrayMask();
+        updateNotificationMask();
     }
     onExpandedChanged: {
         if (expanded) {
@@ -325,17 +364,27 @@ Window {
             pointerHovering = false;
             hudActive = false;
             hudTimer.stop();
+            if (config.notificationsEnabled && notifications.hasUnread
+                && !notifications.dnd && traySection < 0) {
+                notificationPanelOpen = true;
+            }
         } else {
             hoverCollapseTimer.stop();
             traySection = -1;
             trayHovered = false;
+            if (notificationPanelOpen) {
+                notificationPanelOpen = false;
+                notifications.markAllRead();
+            }
         }
         updateInputMask();
         updateTrayMask();
+        updateNotificationMask();
     }
 
     onTraySectionChanged: {
         if (traySection >= 0) {
+            notificationPanelOpen = false;
             audio.refresh();
             if (traySection === 2) {
                 network.rescan();
@@ -346,6 +395,26 @@ Window {
         }
         updateHoverCollapse();
         updateTrayMask();
+    }
+
+    onNotificationPanelOpenChanged: {
+        if (notificationPanelOpen) {
+            traySection = -1;
+        } else if (expanded) {
+            notifications.markAllRead();
+        }
+        updateHoverCollapse();
+        updateNotificationMask();
+    }
+
+    Connections {
+        target: notifications
+        function onItemsChanged() {
+            win.updateInputMask();
+        }
+        function onDndChanged() {
+            win.updateInputMask();
+        }
     }
 
     Connections {
@@ -363,7 +432,19 @@ Window {
             win.trayHovered = false;
             win.updateInputMask();
             win.updateTrayMask();
+            win.updateNotificationMask();
             win.updateHoverCollapse();
+        }
+        function onNotificationsConfigChanged() {
+            if (!config.notificationsEnabled) {
+                win.notificationPanelOpen = false;
+            }
+            win.updateInputMask();
+            win.updateNotificationMask();
+        }
+        function onNotificationDirectionChanged() {
+            win.updateInputMask();
+            win.updateNotificationMask();
         }
         function onHoverToOpenChanged() {
             if (!config.hoverToOpen) {
@@ -380,7 +461,7 @@ Window {
             hoverCollapseTimer.stop();
             return;
         }
-        if (win.traySection >= 0 || win.trayHovered
+        if (win.traySection >= 0 || win.trayHovered || win.notificationPanelOpen
             || shellHover.hovered || expandedView.interacting) {
             hoverCollapseTimer.stop();
         } else {
@@ -402,7 +483,8 @@ Window {
         repeat: false
         onTriggered: {
             if (win.expanded && config.hoverToOpen && win.traySection < 0
-                && !win.trayHovered && !shellHover.hovered && !expandedView.interacting) {
+                && !win.trayHovered && !win.notificationPanelOpen
+                && !shellHover.hovered && !expandedView.interacting) {
                 win.expanded = false;
             }
         }
@@ -666,10 +748,56 @@ Window {
             timerModel: quickTimer
             textColor: win.textColor
             accentColor: win.accentColor
+            notificationCount: notifications.items.length
+            hasUnreadNotifications: notifications.hasUnread
+            notificationPanelOpen: win.notificationPanelOpen
             onInteractingChanged: win.updateHoverCollapse()
             onSessionActionTriggered: win.expanded = false
             onCollapseRequested: win.expanded = false
+            onToggleNotificationsRequested: win.notificationPanelOpen = !win.notificationPanelOpen
         }
+    }
+
+    // ---------- closed-state notification bell circle (below / left / right) ----------
+    NotificationBell {
+        id: notificationBell
+        objectName: "notificationBell"
+        x: {
+            if (config.notificationDirection === 0) {
+                return Math.round((win.width - width) / 2);
+            }
+            if (config.notificationDirection === 1) {
+                return Math.round((win.width - win.activeCollapsedWidth) / 2) - 6 - width;
+            }
+            return Math.round((win.width + win.activeCollapsedWidth) / 2) + 6;
+        }
+        y: config.notificationDirection === 0
+           ? win.collapsedHeight + 6
+           : Math.round((win.collapsedHeight - height) / 2)
+        unreadCount: notifications.unreadCount
+        pulseToken: notifications.pulseToken
+        textColor: win.textColor
+        accentColor: win.accentColor
+        surfaceColor: win.surfaceColor
+        rimColor: win.rimGlowColor
+        opacity: win.bellVisible ? 1.0 : 0.0
+        scale: win.bellVisible ? 1.0 : 0.72
+        visible: opacity > 0.01
+        Behavior on opacity { NumberAnimation { duration: 180; easing.type: Easing.OutCubic } }
+        Behavior on scale {
+            NumberAnimation { duration: 220; easing.type: Easing.OutBack; easing.overshoot: 1.4 }
+        }
+        onClicked: {
+            win.traySection = -1;
+            win.notificationPanelOpen = true;
+            win.expanded = true;
+        }
+        onHovered: {
+            if (config.hoverToOpen) {
+                hoverTimer.restart();
+            }
+        }
+        onHoverExited: hoverTimer.stop()
     }
 
     // ---------- system tray bar (below the island) ----------
@@ -677,7 +805,7 @@ Window {
         id: trayBar
         objectName: "trayBar"
         anchors.horizontalCenter: parent.horizontalCenter
-        y: win.expandedHeight + 1
+        y: win.expandedHeight
         currentSection: win.traySection
         textColor: win.textColor
         accentColor: win.accentColor
@@ -707,7 +835,7 @@ Window {
     TraySideBar {
         id: traySide
         objectName: "traySide"
-        property int side: config.trayDirection
+        side: config.trayDirection
         x: config.trayDirection === 1 ? (windowPadX - 8 - 36)
                                       : (windowPadX + expandedWidth)
         y: 0
@@ -753,9 +881,8 @@ Window {
             const section = Math.max(0, win.traySection);
             let x;
             if (direction === 0) {
-                const geometry = trayBar.buttonGeometry(section);
-                const center = islandScreenLeft + trayBar.x + geometry.cx;
-                x = center - panelWidth / 2;
+                // Below: keep the panel centred under the island.
+                x = (screenWidth - panelWidth) / 2;
             } else {
                 const sideX = islandScreenLeft + traySide.x;
                 x = direction === 1 ? (sideX - 10 - panelWidth)
@@ -854,6 +981,109 @@ Window {
         Component.onCompleted: win.updateTrayMask()
     }
 
+    // ---------- full notification context panel (below / left / right) ----------
+    Window {
+        id: notificationWindow
+        objectName: "notificationWindow"
+
+        readonly property int panelWidth: 420
+        readonly property real screenWidth: screenInfo.geometry.width
+        readonly property real islandScreenLeft: Math.max(0, (screenWidth - win.width) / 2)
+
+        readonly property real panelXTarget: {
+            const direction = config.notificationDirection;
+            let x;
+            if (direction === 0) {
+                x = (screenWidth - panelWidth) / 2;
+            } else if (direction === 1) {
+                const anchorLeft = (config.trayEnabled && config.trayDirection === 1)
+                    ? (islandScreenLeft + traySide.x)
+                    : (islandScreenLeft + win.windowPadX);
+                x = anchorLeft - 10 - panelWidth;
+            } else {
+                const anchorRight = (config.trayEnabled && config.trayDirection === 2)
+                    ? (islandScreenLeft + traySide.x + traySide.width)
+                    : (islandScreenLeft + win.windowPadX + win.expandedWidth);
+                x = anchorRight + 10;
+            }
+            return Math.round(Math.max(10, Math.min(screenWidth - panelWidth - 10, x)));
+        }
+
+        readonly property real panelYTarget: {
+            if (config.notificationDirection === 0) {
+                return (config.trayEnabled && config.trayDirection === 0)
+                    ? Math.round(trayBar.y + trayBar.height + 8)
+                    : Math.round(win.expandedHeight + 8);
+            }
+            return 8;
+        }
+
+        property real panelX: panelXTarget
+        property real panelY: panelYTarget
+        property real reveal: 0.0
+
+        Behavior on panelX { NumberAnimation { duration: 300; easing.type: Easing.OutCubic } }
+        Behavior on panelY { NumberAnimation { duration: 280; easing.type: Easing.OutCubic } }
+        Behavior on reveal {
+            NumberAnimation {
+                duration: 340
+                easing.type: Easing.OutBack
+                easing.overshoot: 0.55
+            }
+        }
+
+        visible: win.expanded && win.notificationPanelOpen && config.notificationsEnabled
+        width: Math.max(1, screenInfo.geometry.width)
+        height: Math.min(screenInfo.geometry.height, 720)
+        color: "transparent"
+        flags: Qt.FramelessWindowHint
+
+        LayerShell.Window.layer: LayerShell.Window.LayerOverlay
+        LayerShell.Window.anchors: LayerShell.Window.AnchorTop | LayerShell.Window.AnchorLeft
+        LayerShell.Window.exclusionZone: -1
+        LayerShell.Window.screen: screenInfo.primaryScreen
+        LayerShell.Window.wantsToBeOnActiveScreen: false
+        LayerShell.Window.keyboardInteractivity: LayerShell.Window.KeyboardInteractivityOnDemand
+        LayerShell.Window.scope: "dynamic-island-notifications"
+
+        onVisibleChanged: {
+            reveal = visible ? 1.0 : 0.0;
+            win.updateNotificationMask();
+        }
+        onPanelXChanged: win.updateNotificationMask()
+        onPanelYChanged: win.updateNotificationMask()
+        onWidthChanged: win.updateNotificationMask()
+        onHeightChanged: win.updateNotificationMask()
+
+        NotificationPanel {
+            id: notificationPanel
+            objectName: "notificationPanel"
+            x: notificationWindow.panelX
+               + (config.notificationDirection === 1 ? 16.0 : (config.notificationDirection === 2 ? -16.0 : 0.0))
+                 * (1.0 - notificationWindow.reveal)
+            y: notificationWindow.panelY
+               + ((config.notificationDirection === 0 ? -14.0 : -10.0)) * (1.0 - notificationWindow.reveal)
+            opacity: Math.max(0.0, Math.min(1.0, notificationWindow.reveal))
+            scale: 0.90 + 0.10 * notificationWindow.reveal
+            transformOrigin: config.notificationDirection === 1 ? Item.TopRight
+                             : (config.notificationDirection === 2 ? Item.TopLeft : Item.Top)
+            notifications: notifications
+            textColor: win.textColor
+            accentColor: win.accentColor
+            surfaceColor: win.surfaceColor
+            onHeightChanged: win.updateNotificationMask()
+            onCloseRequested: win.notificationPanelOpen = false
+            onAppFocused: win.expanded = false
+            onOpenSettingsRequested: {
+                win.notificationPanelOpen = false;
+                expandedView.settingsTab = 3;
+                expandedView.activePage = 2;
+            }
+        }
+
+        Component.onCompleted: win.updateNotificationMask()
+    }
+
     // Clicking anywhere outside the island dismisses it.
     Window {
         id: clickCatcher
@@ -905,7 +1135,9 @@ Window {
         context: Qt.ApplicationShortcut
         enabled: win.expanded
         onActivated: {
-            if (win.traySection >= 0) {
+            if (win.notificationPanelOpen) {
+                win.notificationPanelOpen = false;
+            } else if (win.traySection >= 0) {
                 win.traySection = -1;
             } else {
                 win.expanded = false;

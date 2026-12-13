@@ -62,6 +62,8 @@ qt_add_resources(dynamic-island "qml"
         qml/TrayBar.qml
         qml/TrayPanel.qml
         qml/TraySideBar.qml
+        qml/NotificationBell.qml
+        qml/NotificationPanel.qml
         qml/TextButton.qml
 )
 

@@ -39,8 +39,8 @@ display, and starts automatically at login.
   **below**, **left** or **right** side of the island (below is a horizontal
   bar; left/right are vertical strips top-aligned with the island). Each button
   opens its full settings panel with the same springy scale/fade animation as
-  the island itself. In the below dock the panel opens under the clicked
-  button; in the left/right docks every panel lines up with the volume (top)
+  the island itself. In the below dock the panel stays centred under the
+  island; in the left/right docks every panel lines up with the volume (top)
   button:
   - **Audio Volume** — Devices / Applications tabs: output and input devices
     with default markers, mute buttons and volume sliders, per-app playback
@@ -219,7 +219,7 @@ customAccent=#ff6b45
 opacity=96
 # Keep maximized windows below the island
 reserveSpace=true
-# Gap between the screen edge and the island, 0 – 48 px
+# Reserved space at the top edge above maximized windows, 0 – 48 px
 topGap=26
 # Show the system tray bar below the island
 trayEnabled=true

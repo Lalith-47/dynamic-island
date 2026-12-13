@@ -49,8 +49,8 @@ Item {
     MouseArea {
         id: mouseArea
         anchors.fill: parent
-        anchors.topMargin: -6
-        anchors.bottomMargin: -6
+        anchors.topMargin: -3
+        anchors.bottomMargin: -3
         hoverEnabled: true
         cursorShape: Qt.PointingHandCursor
         onPressed: mouse => setFromX(mouse.x)

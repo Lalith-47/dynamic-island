@@ -138,23 +138,23 @@ int main(int argc, char *argv[])
             qEnvironmentVariableIsSet("DYNAMIC_ISLAND_TRAY_DIRECTION");
         const int trayDirection = qEnvironmentVariableIntValue("DYNAMIC_ISLAND_TRAY_DIRECTION");
         root->setProperty("expanded", true);
-        QTimer::singleShot(1400, &app, [root, page, settingsTab, traySection,
-                                        hasTrayDirection, trayDirection]() {
+        QTimer::singleShot(1400, &app, [root, page, settingsTab, traySection]() {
             root->setProperty("traySection", traySection);
             if (auto *window = qobject_cast<QQuickWindow *>(root)) {
-                if (hasTrayDirection) {
-                    if (auto *config = window->findChild<QObject *>(QStringLiteral("islandConfig"))) {
-                        config->setProperty("trayDirection", trayDirection);
-                    }
-                }
                 if (QObject *view = window->findChild<QObject *>(QStringLiteral("expandedView"))) {
                     view->setProperty("settingsTab", settingsTab);
                     view->setProperty("activePage", page);
                 }
             }
         });
-        QTimer::singleShot(1900, &app, [root, screenshotPath, screenshotTarget, &app]() {
+        QTimer::singleShot(1900, &app, [root, screenshotPath, screenshotTarget,
+                                        hasTrayDirection, trayDirection, &app]() {
             if (auto *window = qobject_cast<QQuickWindow *>(root)) {
+                QObject *config = window->findChild<QObject *>(QStringLiteral("islandConfig"));
+                if (hasTrayDirection && config) {
+                    QMetaObject::invokeMethod(config, "previewTrayDirection",
+                                              Q_ARG(int, trayDirection));
+                }
                 QQuickWindow *target = window;
                 if (screenshotTarget == QLatin1String("tray")) {
                     const auto windows = QGuiApplication::topLevelWindows();

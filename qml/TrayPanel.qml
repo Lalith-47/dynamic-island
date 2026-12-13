@@ -26,6 +26,7 @@ Item {
     signal closeRequested
     signal openSettingsRequested(int section)
 
+    readonly property int safeSection: Math.max(0, Math.min(4, section))
     readonly property var sectionTitles: [
         qsTr("Audio Volume"),
         qsTr("Bluetooth"),
@@ -100,14 +101,14 @@ Item {
             Layout.alignment: Qt.AlignVCenter
             Layout.preferredWidth: 17
             Layout.preferredHeight: 17
-            source: root.sectionIcons[root.section]
+            source: root.sectionIcons[root.safeSection]
             color: root.accentColor
         }
 
         Text {
             Layout.fillWidth: true
             Layout.alignment: Qt.AlignVCenter
-            text: root.sectionTitles[root.section]
+            text: root.sectionTitles[root.safeSection]
             color: root.textColor
             font.pixelSize: 15
             font.bold: true
@@ -844,6 +845,8 @@ Item {
             id: networkColumn
             width: parent.width
             spacing: 2
+            readonly property int availableCount: Math.max(
+                0, root.network.networks.length - (root.network.connected ? 1 : 0))
 
             RowLayout {
                 Layout.fillWidth: true
@@ -1074,13 +1077,10 @@ Item {
                 }
             }
 
-            readonly property int availableCount: Math.max(
-                0, root.network.networks.length - (root.network.connected ? 1 : 0))
-
             Text {
                 Layout.fillWidth: true
                 Layout.topMargin: 10
-                visible: !root.network.wifiEnabled || availableCount === 0
+                visible: !root.network.wifiEnabled || networkColumn.availableCount === 0
                 text: {
                     if (!root.network.wifiEnabled) {
                         return qsTr("Wi-Fi is off");

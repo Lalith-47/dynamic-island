@@ -53,6 +53,9 @@ void IslandConfig::reloadOwnConfig()
     const bool nextAlerts = group.readEntry("systemAlertsEnabled", true);
     const bool nextTray = group.readEntry("trayEnabled", true);
     const int nextTrayDirection = qBound(0, group.readEntry("trayDirection", 0), 2);
+    const bool nextNotifs = group.readEntry("notificationsEnabled", true);
+    const int nextNotifDirection = qBound(0, group.readEntry("notificationDirection", 0), 2);
+    const bool nextDisablePopups = group.readEntry("disableNotificationPopups", false);
 
     const bool appChanged = (m_colorMode != nextMode || m_customColor != nextColor
                              || m_customAccent != nextAccent || m_customTextColor != nextText
@@ -90,11 +93,26 @@ void IslandConfig::reloadOwnConfig()
 
     const bool directionChanged = (m_trayDirection != nextTrayDirection);
     m_trayDirection = nextTrayDirection;
+    const bool notifChanged = (m_notificationsEnabled != nextNotifs);
+    m_notificationsEnabled = nextNotifs;
+    const bool notifDirChanged = (m_notificationDirection != nextNotifDirection);
+    m_notificationDirection = nextNotifDirection;
+    const bool popupsChanged = (m_disableNotificationPopups != nextDisablePopups);
+    m_disableNotificationPopups = nextDisablePopups;
     if (actChanged) {
         Q_EMIT activitiesChanged();
     }
     if (directionChanged) {
         Q_EMIT trayDirectionChanged();
+    }
+    if (notifChanged) {
+        Q_EMIT notificationsConfigChanged();
+    }
+    if (notifDirChanged) {
+        Q_EMIT notificationDirectionChanged();
+    }
+    if (popupsChanged) {
+        Q_EMIT notificationPopupsChanged();
     }
 }
 
@@ -357,4 +375,45 @@ void IslandConfig::setTrayDirection(int direction)
     m_trayDirection = clamped;
     saveEntry("trayDirection", m_trayDirection);
     Q_EMIT trayDirectionChanged();
+}
+
+void IslandConfig::previewTrayDirection(int direction)
+{
+    const int clamped = qBound(0, direction, 2);
+    if (m_trayDirection == clamped) {
+        return;
+    }
+    m_trayDirection = clamped;
+    Q_EMIT trayDirectionChanged();
+}
+
+void IslandConfig::setNotificationsEnabled(bool enabled)
+{
+    if (m_notificationsEnabled == enabled) {
+        return;
+    }
+    m_notificationsEnabled = enabled;
+    saveEntry("notificationsEnabled", m_notificationsEnabled);
+    Q_EMIT notificationsConfigChanged();
+}
+
+void IslandConfig::setNotificationDirection(int direction)
+{
+    const int clamped = qBound(0, direction, 2);
+    if (m_notificationDirection == clamped) {
+        return;
+    }
+    m_notificationDirection = clamped;
+    saveEntry("notificationDirection", m_notificationDirection);
+    Q_EMIT notificationDirectionChanged();
+}
+
+void IslandConfig::setDisableNotificationPopups(bool enabled)
+{
+    if (m_disableNotificationPopups == enabled) {
+        return;
+    }
+    m_disableNotificationPopups = enabled;
+    saveEntry("disableNotificationPopups", m_disableNotificationPopups);
+    Q_EMIT notificationPopupsChanged();
 }

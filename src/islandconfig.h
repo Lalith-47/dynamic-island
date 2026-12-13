@@ -32,6 +32,12 @@ class IslandConfig : public QObject
     Q_PROPERTY(bool trayEnabled READ trayEnabled WRITE setTrayEnabled NOTIFY activitiesChanged)
     Q_PROPERTY(int trayDirection READ trayDirection WRITE setTrayDirection
                NOTIFY trayDirectionChanged)
+    Q_PROPERTY(bool notificationsEnabled READ notificationsEnabled WRITE setNotificationsEnabled
+               NOTIFY notificationsConfigChanged)
+    Q_PROPERTY(int notificationDirection READ notificationDirection WRITE setNotificationDirection
+               NOTIFY notificationDirectionChanged)
+    Q_PROPERTY(bool disableNotificationPopups READ disableNotificationPopups
+               WRITE setDisableNotificationPopups NOTIFY notificationPopupsChanged)
 
 public:
     explicit IslandConfig(QObject *parent = nullptr);
@@ -53,6 +59,9 @@ public:
     bool systemAlertsEnabled() const { return m_systemAlertsEnabled; }
     bool trayEnabled() const { return m_trayEnabled; }
     int trayDirection() const { return m_trayDirection; }
+    bool notificationsEnabled() const { return m_notificationsEnabled; }
+    int notificationDirection() const { return m_notificationDirection; }
+    bool disableNotificationPopups() const { return m_disableNotificationPopups; }
 
     void setColorMode(int mode);
     void setCustomColor(const QColor &color);
@@ -68,10 +77,14 @@ public:
     void setSystemAlertsEnabled(bool enabled);
     void setTrayEnabled(bool enabled);
     void setTrayDirection(int direction);
+    void setNotificationsEnabled(bool enabled);
+    void setNotificationDirection(int direction);
+    void setDisableNotificationPopups(bool enabled);
 
     Q_INVOKABLE bool setCustomColorHex(const QString &hex);
     Q_INVOKABLE bool setCustomAccentHex(const QString &hex);
     Q_INVOKABLE bool setCustomTextColorHex(const QString &hex);
+    Q_INVOKABLE void previewTrayDirection(int direction);
 
 Q_SIGNALS:
     void appearanceChanged();
@@ -81,6 +94,9 @@ Q_SIGNALS:
     void alignTopPanelChanged();
     void activitiesChanged();
     void trayDirectionChanged();
+    void notificationsConfigChanged();
+    void notificationDirectionChanged();
+    void notificationPopupsChanged();
 
 private:
     void reloadOwnConfig();
@@ -105,6 +121,9 @@ private:
     bool m_systemAlertsEnabled = true;
     bool m_trayEnabled = true;
     int m_trayDirection = 0;
+    bool m_notificationsEnabled = true;
+    int m_notificationDirection = 0;
+    bool m_disableNotificationPopups = false;
 
     KConfigWatcher::Ptr m_plasmaWatcher;
     KConfigWatcher::Ptr m_selfWatcher;

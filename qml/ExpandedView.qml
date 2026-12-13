@@ -18,6 +18,9 @@ Item {
 
     property color textColor: "#f5f5f7"
     property color accentColor: Kirigami.Theme.highlightColor
+    property int notificationCount: 0
+    property bool hasUnreadNotifications: false
+    property bool notificationPanelOpen: false
     // 0 = Media, 1 = Timer, 2 = Settings
     property int activePage: 0
     property int settingsTab: 0
@@ -30,10 +33,24 @@ Item {
 
     signal sessionActionTriggered
     signal collapseRequested
+    signal toggleNotificationsRequested
 
     onVisibleChanged: {
         if (!visible) {
             activePage = 0;
+            hexInput.focus = false;
+        }
+    }
+
+    onActivePageChanged: {
+        if (activePage !== 2) {
+            hexInput.focus = false;
+        }
+    }
+
+    onSettingsTabChanged: {
+        if (settingsTab !== 0) {
+            hexInput.focus = false;
         }
     }
 
@@ -73,6 +90,7 @@ Item {
         spacing: 12
         opacity: root.activePage === 0 ? 1.0 : 0.0
         visible: opacity > 0.01
+        enabled: root.activePage === 0
 
         Behavior on opacity { NumberAnimation { duration: 150; easing.type: Easing.OutCubic } }
 
@@ -550,12 +568,13 @@ Item {
         spacing: 6
         opacity: root.activePage === 1 ? 1.0 : 0.0
         visible: opacity > 0.01
+        enabled: root.activePage === 1
 
         Behavior on opacity { NumberAnimation { duration: 150; easing.type: Easing.OutCubic } }
 
         RowLayout {
             Layout.fillWidth: true
-            Layout.leftMargin: 52
+            Layout.leftMargin: bellButton.visible ? 78 : 52
             spacing: 8
 
             Text {
@@ -711,20 +730,25 @@ Item {
         spacing: 6
         opacity: root.activePage === 2 ? 1.0 : 0.0
         visible: opacity > 0.01
+        enabled: root.activePage === 2
 
         Behavior on opacity { NumberAnimation { duration: 150; easing.type: Easing.OutCubic } }
 
         // Segmented sub-tab header
         RowLayout {
+            z: 2
             Layout.fillWidth: true
-            Layout.leftMargin: 52
+            Layout.leftMargin: bellButton.visible ? 78 : 52
+            Layout.preferredHeight: 22
+            Layout.alignment: Qt.AlignTop
             spacing: 6
 
             Repeater {
                 model: [
                     { label: qsTr("Gap & Look"), idx: 0 },
                     { label: qsTr("Activities"), idx: 1 },
-                    { label: qsTr("Tray"), idx: 2 }
+                    { label: qsTr("Tray"), idx: 2 },
+                    { label: qsTr("Notifs"), idx: 3 }
                 ]
 
                 delegate: Rectangle {
@@ -780,6 +804,7 @@ Item {
         ColumnLayout {
             Layout.fillWidth: true
             Layout.fillHeight: true
+            Layout.alignment: Qt.AlignTop
             spacing: 4
             visible: root.settingsTab === 0
 
@@ -1242,12 +1267,15 @@ Item {
                     }
                 }
             }
+
+            Item { Layout.fillHeight: true }
         }
 
         // Sub-tab 1: Section 3 Live Activities Toggles
         GridLayout {
             Layout.fillWidth: true
             Layout.fillHeight: true
+            Layout.alignment: Qt.AlignTop
             columns: 2
             rowSpacing: 5
             columnSpacing: 5
@@ -1339,12 +1367,18 @@ Item {
                     }
                 }
             }
+
+            Item {
+                Layout.columnSpan: 2
+                Layout.fillHeight: true
+            }
         }
 
         // Sub-tab 2: System tray bar + panel placement
         ColumnLayout {
             Layout.fillWidth: true
             Layout.fillHeight: true
+            Layout.alignment: Qt.AlignTop
             spacing: 6
             visible: root.settingsTab === 2
 
@@ -1458,7 +1492,7 @@ Item {
 
             Text {
                 Layout.fillWidth: true
-                text: qsTr("The category buttons dock on this side of the island. Below: the panel opens under the clicked button. Left/right: panels align with the volume button. A spring animation runs on open.")
+                text: qsTr("The category buttons dock on this side of the island. Below: the panel stays centred under the island. Left/right: panels align with the volume button. A spring animation runs on open.")
                 color: Qt.rgba(root.textColor.r, root.textColor.g, root.textColor.b, 0.45)
                 font.pixelSize: 9
                 wrapMode: Text.WordWrap
@@ -1466,9 +1500,160 @@ Item {
 
             Item { Layout.fillHeight: true }
         }
+
+        // Sub-tab 3: Notifications bell placement + context panel
+        ColumnLayout {
+            Layout.fillWidth: true
+            Layout.fillHeight: true
+            Layout.alignment: Qt.AlignTop
+            spacing: 6
+            visible: root.settingsTab === 3
+
+            RowLayout {
+                Layout.fillWidth: true
+                spacing: 8
+
+                ToggleSwitch {
+                    checked: root.config.notificationsEnabled
+                    accentColor: root.accentColor
+                    textColor: root.textColor
+                    onToggled: root.config.notificationsEnabled = !root.config.notificationsEnabled
+                }
+
+                ColumnLayout {
+                    Layout.fillWidth: true
+                    spacing: 0
+
+                    Text {
+                        Layout.fillWidth: true
+                        text: qsTr("Show notification alerts")
+                        color: root.textColor
+                        font.pixelSize: 11
+                        font.bold: true
+                    }
+                    Text {
+                        Layout.fillWidth: true
+                        text: qsTr("Bell alert on closed island, full context on open")
+                        color: Qt.rgba(root.textColor.r, root.textColor.g, root.textColor.b, 0.55)
+                        font.pixelSize: 9
+                        elide: Text.ElideRight
+                    }
+                }
+            }
+
+            RowLayout {
+                Layout.fillWidth: true
+                spacing: 8
+
+                ToggleSwitch {
+                    checked: root.config.disableNotificationPopups
+                    accentColor: root.accentColor
+                    textColor: root.textColor
+                    onToggled: root.config.disableNotificationPopups = !root.config.disableNotificationPopups
+                }
+
+                ColumnLayout {
+                    Layout.fillWidth: true
+                    spacing: 0
+
+                    Text {
+                        Layout.fillWidth: true
+                        text: qsTr("Disable default Notification popups")
+                        color: root.textColor
+                        font.pixelSize: 11
+                        font.bold: true
+                    }
+                    Text {
+                        Layout.fillWidth: true
+                        text: qsTr("Only the island shows alerts; Plasma popup banners stay hidden")
+                        color: Qt.rgba(root.textColor.r, root.textColor.g, root.textColor.b, 0.55)
+                        font.pixelSize: 9
+                        elide: Text.ElideRight
+                    }
+                }
+            }
+
+            RowLayout {
+                Layout.fillWidth: true
+                Layout.topMargin: 2
+                spacing: 5
+
+                Text {
+                    Layout.preferredWidth: 58
+                    text: qsTr("Placement")
+                    color: Qt.rgba(root.textColor.r, root.textColor.g, root.textColor.b, 0.6)
+                    font.pixelSize: 10
+                    verticalAlignment: Text.AlignVCenter
+                }
+
+                Repeater {
+                    model: [
+                        { label: qsTr("Below"), idx: 0, icon: "arrow-down-symbolic" },
+                        { label: qsTr("Left"), idx: 1, icon: "arrow-left-symbolic" },
+                        { label: qsTr("Right"), idx: 2, icon: "arrow-right-symbolic" }
+                    ]
+
+                    delegate: Rectangle {
+                        id: notifDirChip
+                        required property var modelData
+                        readonly property bool active: root.config.notificationDirection === modelData.idx
+
+                        implicitWidth: notifDirRow.width + 12
+                        implicitHeight: 20
+                        radius: 10
+                        color: active
+                               ? Qt.rgba(root.accentColor.r, root.accentColor.g, root.accentColor.b, 0.25)
+                               : (notifDirMouse.containsMouse
+                                  ? Qt.rgba(root.textColor.r, root.textColor.g, root.textColor.b, 0.12)
+                                  : Qt.rgba(root.textColor.r, root.textColor.g, root.textColor.b, 0.06))
+                        border.width: 1
+                        border.color: active
+                                      ? Qt.rgba(root.accentColor.r, root.accentColor.g, root.accentColor.b, 0.55)
+                                      : Qt.rgba(root.textColor.r, root.textColor.g, root.textColor.b, 0.10)
+
+                        Row {
+                            id: notifDirRow
+                            anchors.centerIn: parent
+                            spacing: 4
+
+                            Kirigami.Icon {
+                                anchors.verticalCenter: parent.verticalCenter
+                                width: 12
+                                height: 12
+                                source: notifDirChip.modelData.icon
+                                color: notifDirChip.active ? root.accentColor
+                                                           : Qt.rgba(root.textColor.r, root.textColor.g, root.textColor.b, 0.75)
+                            }
+
+                            Text {
+                                anchors.verticalCenter: parent.verticalCenter
+                                text: notifDirChip.modelData.label
+                                color: notifDirChip.active
+                                       ? root.accentColor
+                                       : Qt.rgba(root.textColor.r, root.textColor.g, root.textColor.b, 0.80)
+                                font.pixelSize: 10
+                                font.bold: notifDirChip.active
+                            }
+                        }
+
+                        MouseArea {
+                            id: notifDirMouse
+                            anchors.fill: parent
+                            hoverEnabled: true
+                            cursorShape: Qt.PointingHandCursor
+                            onClicked: root.config.notificationDirection = notifDirChip.modelData.idx
+                        }
+                    }
+                }
+
+                Item { Layout.fillWidth: true }
+            }
+
+            Item { Layout.fillHeight: true }
+        }
     }
 
-    // ---------- upper-left toolbar: gear settings + timer ----------
+    // ---------- upper-left toolbar: gear settings + timer + notifications ----------
     IconButton {
         id: gearButton
         anchors.left: parent.left
@@ -1500,6 +1685,43 @@ Item {
         accentColor: root.accentColor
         textColor: Qt.rgba(root.textColor.r, root.textColor.g, root.textColor.b, 0.78)
         onClicked: root.activePage = (root.activePage === 1 ? 0 : 1)
+    }
+
+    Item {
+        id: bellButton
+        anchors.left: timerButton.visible ? timerButton.right : gearButton.right
+        anchors.top: parent.top
+        anchors.leftMargin: 4
+        anchors.topMargin: 8
+        z: 3
+        width: 22
+        height: 22
+        visible: root.config.notificationsEnabled && (root.notificationCount > 0 || root.notificationPanelOpen)
+
+        IconButton {
+            anchors.fill: parent
+            size: 22
+            primary: root.notificationPanelOpen || root.hasUnreadNotifications
+            source: "notification-active-symbolic"
+            text: root.notificationPanelOpen ? qsTr("Hide Notifications") : qsTr("Notifications")
+            accentColor: root.accentColor
+            textColor: Qt.rgba(root.textColor.r, root.textColor.g, root.textColor.b, 0.78)
+            onClicked: root.toggleNotificationsRequested()
+        }
+
+        Rectangle {
+            visible: root.hasUnreadNotifications
+            width: 6
+            height: 6
+            radius: 3
+            anchors.right: parent.right
+            anchors.top: parent.top
+            anchors.rightMargin: 1
+            anchors.topMargin: 1
+            color: root.accentColor
+            border.width: 1
+            border.color: "#050507"
+        }
     }
 
     // Keep sliders in sync without fighting user drags
