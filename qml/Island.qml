@@ -26,6 +26,7 @@ Window {
     property int traySection: -1
     property bool notificationPanelOpen: false
     property bool fullscreenPeek: false
+    property int peekHoverToken: 0
     readonly property bool fullscreenHidden: fullscreen.active && !fullscreenPeek
     readonly property bool bellVisible: !win.expanded && config.notificationsEnabled
                                         && notifications.hasUnread && !notifications.dnd
@@ -380,6 +381,10 @@ Window {
                 notificationPanelOpen = false;
                 notifications.markAllRead();
             }
+            if (fullscreen.active && !pointerHovering) {
+                peekHideTimer.token = ++peekHoverToken;
+                peekHideTimer.restart();
+            }
         }
         updateInputMask();
         updateTrayMask();
@@ -424,6 +429,7 @@ Window {
     Connections {
         target: fullscreen
         function onActiveChanged() {
+            ++win.peekHoverToken;
             if (fullscreen.active) {
                 win.fullscreenPeek = win.pointerHovering || shellHover.hovered;
                 win.notificationPanelOpen = false;
@@ -443,9 +449,10 @@ Window {
     // its normal spot temporarily reveals it, even with hover-to-open off.
     Timer {
         id: peekHideTimer
+        property int token: 0
         interval: 280
         onTriggered: {
-            if (fullscreen.active && !shellHover.hovered && !expandedView.interacting) {
+            if (fullscreen.active && !win.expanded && token === win.peekHoverToken) {
                 win.fullscreenPeek = false;
             }
         }
@@ -756,6 +763,7 @@ Window {
                 win.pointerHovering = true;
                 if (fullscreen.active) {
                     win.fullscreenPeek = true;
+                    ++win.peekHoverToken;
                     peekHideTimer.stop();
                 }
                 if (config.hoverToOpen) {
@@ -766,6 +774,7 @@ Window {
                 win.pointerHovering = false;
                 hoverTimer.stop();
                 if (fullscreen.active) {
+                    peekHideTimer.token = ++win.peekHoverToken;
                     peekHideTimer.restart();
                 }
             }
@@ -837,11 +846,22 @@ Window {
             win.expanded = true;
         }
         onHovered: {
+            if (fullscreen.active) {
+                win.fullscreenPeek = true;
+                ++win.peekHoverToken;
+                peekHideTimer.stop();
+            }
             if (config.hoverToOpen) {
                 hoverTimer.restart();
             }
         }
-        onHoverExited: hoverTimer.stop()
+        onHoverExited: {
+            hoverTimer.stop();
+            if (fullscreen.active) {
+                peekHideTimer.token = ++win.peekHoverToken;
+                peekHideTimer.restart();
+            }
+        }
     }
 
     // ---------- system tray bar (below the island) ----------
