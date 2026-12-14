@@ -6,9 +6,13 @@ It is **not** a plasmoid and does not need a panel: it runs as its own
 process, draws a layer-shell overlay at the top centre of your primary
 display, and starts automatically at login.
 
-![Collapsed island](docs/screenshot-collapsed.png)
+![Collapsed island](docs/screenshot-collapsed.jpg)
 
-![Expanded island](docs/screenshot-expanded.png)
+![Expanded island with notifications](docs/screenshot-expanded.jpg)
+
+![System tray audio panel](docs/screenshot-tray.jpg)
+
+![Appearance settings](docs/screenshot-settings.jpg)
 
 ## Behaviour
 
@@ -63,9 +67,8 @@ display, and starts automatically at login.
   restart and shutdown sit in the top-right header.
 - **Placement** — follows the primary display chosen in System Settings
   (KScreen priority 1), resolved via `kscreen-doctor`.
-- **Hidden from capture** — the island excludes itself from screenshots and
-  screen recordings on startup (via KWin scripting), so it never appears in
-  them and cannot be picked as a capture source.
+- **Visible in captures** — the island is a normal layer-shell overlay, so it
+  appears in screenshots and screen recordings like any other window.
 - **No overlap** — the collapsed height is reserved at the top edge
   (`exclusionZone`), so maximized windows do not run underneath the island.
   The expanded panel still floats above them temporarily.
