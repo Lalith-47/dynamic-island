@@ -565,9 +565,24 @@ Window {
 
         width: visualWidth
         height: visualHeight
+        transformOrigin: Item.Top
         opacity: win.fullscreenHidden ? 0.0 : 1.0
+        scale: win.fullscreenHidden ? 0.88 : 1.0
 
-        Behavior on opacity { NumberAnimation { duration: 140; easing.type: Easing.OutCubic } }
+        Behavior on opacity {
+            NumberAnimation {
+                duration: win.fullscreenHidden ? 260 : 190
+                easing.type: win.fullscreenHidden ? Easing.InCubic : Easing.OutBack
+                easing.overshoot: win.fullscreenHidden ? 0 : 1.15
+            }
+        }
+        Behavior on scale {
+            NumberAnimation {
+                duration: win.fullscreenHidden ? 260 : 240
+                easing.type: win.fullscreenHidden ? Easing.InCubic : Easing.OutBack
+                easing.overshoot: win.fullscreenHidden ? 0 : 1.2
+            }
+        }
 
         states: [
             State {
