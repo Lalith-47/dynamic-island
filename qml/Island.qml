@@ -55,7 +55,7 @@ Window {
     width: expandedWidth + windowPadX * 2
     height: expandedHeight + windowPadBottom
 
-    visible: true
+    visible: !screenInfo.windowsSuspended
     color: "transparent"
     flags: Qt.FramelessWindowHint
 
@@ -917,6 +917,7 @@ Window {
         }
 
         visible: win.expanded && win.traySection >= 0 && config.trayEnabled
+                 && !screenInfo.windowsSuspended
         width: Math.max(1, screenInfo.geometry.width)
         height: Math.min(screenInfo.geometry.height, 720)
         color: "transparent"
@@ -1033,6 +1034,7 @@ Window {
         }
 
         visible: win.expanded && win.notificationPanelOpen && config.notificationsEnabled
+                 && !screenInfo.windowsSuspended
         width: Math.max(1, screenInfo.geometry.width)
         height: Math.min(screenInfo.geometry.height, 720)
         color: "transparent"
@@ -1090,7 +1092,7 @@ Window {
 
         property bool armed: false
 
-        visible: win.expanded
+        visible: win.expanded && !screenInfo.windowsSuspended
         color: "transparent"
         flags: Qt.FramelessWindowHint
 

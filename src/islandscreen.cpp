@@ -9,19 +9,15 @@
 #include <QRegion>
 #include <QRegularExpression>
 #include <QScreen>
+#include <QTimer>
 
 IslandScreen::IslandScreen(QObject *parent)
     : QObject(parent)
 {
-    connect(qApp, &QGuiApplication::screenAdded, this, [this](QScreen *) {
-        refresh();
-    });
-    connect(qApp, &QGuiApplication::screenRemoved, this, [this](QScreen *) {
-        refresh();
-    });
-    connect(qApp, &QGuiApplication::primaryScreenChanged, this, [this](QScreen *) {
-        refresh();
-    });
+    connect(qApp, &QGuiApplication::screenAdded, this, &IslandScreen::scheduleScreenChange);
+    connect(qApp, &QGuiApplication::screenRemoved, this, &IslandScreen::scheduleScreenChange);
+    connect(qApp, &QGuiApplication::primaryScreenChanged, this,
+            &IslandScreen::scheduleScreenChange);
 
     refresh();
 
@@ -132,19 +128,43 @@ QString IslandScreen::kscreenPrimaryName() const
     return {};
 }
 
+void IslandScreen::scheduleScreenChange()
+{
+    // A layer-shell surface only picks its output when it is created, so hide
+    // the windows, resolve the new primary once KScreen has settled, then show
+    // them again to recreate the surfaces on the right screen.
+    m_windowsSuspended = true;
+    Q_EMIT windowsSuspendedChanged();
+    refresh();
+    QTimer::singleShot(300, this, [this]() {
+        refresh();
+        m_windowsSuspended = false;
+        Q_EMIT windowsSuspendedChanged();
+    });
+    QTimer::singleShot(1500, this, &IslandScreen::refresh);
+}
+
 void IslandScreen::refresh()
 {
+    const QList<QScreen *> screens = QGuiApplication::screens();
     const QString primaryName = kscreenPrimaryName();
-    if (!primaryName.isEmpty()) {
-        for (QScreen *screen : QGuiApplication::screens()) {
-            if (screen->name() == primaryName) {
-                setPrimary(screen);
-                return;
-            }
+
+    QScreen *candidate = nullptr;
+    for (QScreen *screen : screens) {
+        if (screen->name() == primaryName) {
+            candidate = screen;
+            break;
         }
     }
-    // Fallback: Qt's primary screen.
-    setPrimary(QGuiApplication::primaryScreen());
+    // kscreen-doctor can still report the unplugged output for a moment.
+    // Never keep a screen that is no longer attached.
+    if (!candidate) {
+        QScreen *qtPrimary = QGuiApplication::primaryScreen();
+        candidate = (qtPrimary && screens.contains(qtPrimary))
+            ? qtPrimary
+            : (screens.isEmpty() ? nullptr : screens.first());
+    }
+    setPrimary(candidate);
 }
 
 QRect IslandScreen::geometry() const

@@ -24,6 +24,7 @@ class IslandScreen : public QObject
 {
     Q_OBJECT
     Q_PROPERTY(QScreen *primaryScreen READ primaryScreen NOTIFY primaryScreenChanged)
+    Q_PROPERTY(bool windowsSuspended READ windowsSuspended NOTIFY windowsSuspendedChanged)
     Q_PROPERTY(QRect geometry READ geometry NOTIFY geometryChanged)
     Q_PROPERTY(QRect availableGeometry READ availableGeometry NOTIFY geometryChanged)
 
@@ -31,6 +32,7 @@ public:
     explicit IslandScreen(QObject *parent = nullptr);
 
     QScreen *primaryScreen() const { return m_primary; }
+    bool windowsSuspended() const { return m_windowsSuspended; }
     QRect geometry() const;
     QRect availableGeometry() const;
 
@@ -48,6 +50,7 @@ public slots:
 
 Q_SIGNALS:
     void primaryScreenChanged();
+    void windowsSuspendedChanged();
     void geometryChanged();
 
 protected:
@@ -56,9 +59,11 @@ protected:
 private:
     void setPrimary(QScreen *screen);
     void applyToWindows();
+    void scheduleScreenChange();
     QString kscreenPrimaryName() const;
 
     QScreen *m_primary = nullptr;
+    bool m_windowsSuspended = false;
     QList<QQuickWindow *> m_windows;
     QHash<QQuickWindow *, QRect> m_masks;
 };
