@@ -25,8 +25,11 @@ Window {
     property bool trayHovered: false
     property int traySection: -1
     property bool notificationPanelOpen: false
+    property bool fullscreenPeek: false
+    readonly property bool fullscreenHidden: fullscreen.active && !fullscreenPeek
     readonly property bool bellVisible: !win.expanded && config.notificationsEnabled
                                         && notifications.hasUnread && !notifications.dnd
+                                        && !win.fullscreenHidden
     // The hover feedback is independent of "open on hover": hovering always
     // gives the collapsed pill a small springy bounce so it feels alive, but
     // the island only opens on hover when hoverToOpen is enabled (a click
@@ -122,6 +125,7 @@ Window {
         }
     }
     IslandScreen { id: screenInfo }
+    FullscreenController { id: fullscreen }
     IslandConfig { id: config; objectName: "islandConfig" }
     WallpaperColor { id: wallpaper }
     NetworkController { id: network }
@@ -418,6 +422,36 @@ Window {
     }
 
     Connections {
+        target: fullscreen
+        function onActiveChanged() {
+            if (fullscreen.active) {
+                win.fullscreenPeek = win.pointerHovering || shellHover.hovered;
+                win.notificationPanelOpen = false;
+                win.traySection = -1;
+                win.expanded = false;
+            } else {
+                win.fullscreenPeek = false;
+            }
+            peekHideTimer.stop();
+            win.updateInputMask();
+            win.updateTrayMask();
+            win.updateNotificationMask();
+        }
+    }
+
+    // While a fullscreen window is active the island is transparent; hovering
+    // its normal spot temporarily reveals it, even with hover-to-open off.
+    Timer {
+        id: peekHideTimer
+        interval: 280
+        onTriggered: {
+            if (fullscreen.active && !shellHover.hovered && !expandedView.interacting) {
+                win.fullscreenPeek = false;
+            }
+        }
+    }
+
+    Connections {
         target: config
         function onActivitiesChanged() {
             if (!config.trayEnabled) {
@@ -524,6 +558,9 @@ Window {
 
         width: visualWidth
         height: visualHeight
+        opacity: win.fullscreenHidden ? 0.0 : 1.0
+
+        Behavior on opacity { NumberAnimation { duration: 140; easing.type: Easing.OutCubic } }
 
         states: [
             State {
@@ -717,6 +754,10 @@ Window {
             timerText: quickTimer.formatted
             onHovered: {
                 win.pointerHovering = true;
+                if (fullscreen.active) {
+                    win.fullscreenPeek = true;
+                    peekHideTimer.stop();
+                }
                 if (config.hoverToOpen) {
                     hoverTimer.restart();
                 }
@@ -724,6 +765,9 @@ Window {
             onHoverExited: {
                 win.pointerHovering = false;
                 hoverTimer.stop();
+                if (fullscreen.active) {
+                    peekHideTimer.restart();
+                }
             }
             onClicked: win.expanded = true
             onPlayPauseClicked: mpris.playPause()
@@ -917,7 +961,7 @@ Window {
         }
 
         visible: win.expanded && win.traySection >= 0 && config.trayEnabled
-                 && !screenInfo.windowsSuspended
+                 && !screenInfo.windowsSuspended && !win.fullscreenHidden
         width: Math.max(1, screenInfo.geometry.width)
         height: Math.min(screenInfo.geometry.height, 720)
         color: "transparent"
@@ -1034,7 +1078,7 @@ Window {
         }
 
         visible: win.expanded && win.notificationPanelOpen && config.notificationsEnabled
-                 && !screenInfo.windowsSuspended
+                 && !screenInfo.windowsSuspended && !win.fullscreenHidden
         width: Math.max(1, screenInfo.geometry.width)
         height: Math.min(screenInfo.geometry.height, 720)
         color: "transparent"
@@ -1092,7 +1136,7 @@ Window {
 
         property bool armed: false
 
-        visible: win.expanded && !screenInfo.windowsSuspended
+        visible: win.expanded && !screenInfo.windowsSuspended && !win.fullscreenHidden
         color: "transparent"
         flags: Qt.FramelessWindowHint
 

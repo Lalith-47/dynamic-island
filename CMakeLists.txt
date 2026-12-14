@@ -23,6 +23,7 @@ add_executable(dynamic-island
     src/audiomonitor.cpp
     src/bluetoothcontroller.cpp
     src/brightnessmonitor.cpp
+    src/fullscreencontroller.cpp
     src/islandconfig.cpp
     src/islandscreen.cpp
     src/mpriscontroller.cpp
