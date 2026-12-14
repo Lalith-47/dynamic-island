@@ -926,6 +926,7 @@ Window {
         Behavior on scale {
             NumberAnimation { duration: 220; easing.type: Easing.OutBack; easing.overshoot: 1.4 }
         }
+        onClicked: copyJob.focusFileManager()
     }
 
     // ---------- system tray bar (below the island) ----------

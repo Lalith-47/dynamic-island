@@ -1,6 +1,7 @@
 #pragma once
 
 #include <QObject>
+#include <QString>
 #include <QVariantMap>
 
 /**
@@ -19,6 +20,9 @@ public:
     bool active() const { return m_active; }
     int percent() const { return m_percent; }
 
+    /** Focus the app running the job so its own dialog can be used. */
+    Q_INVOKABLE void focusFileManager();
+
 private slots:
     void onLauncherUpdate(const QString &application, const QVariantMap &properties);
 
@@ -28,4 +32,5 @@ Q_SIGNALS:
 private:
     bool m_active = false;
     int m_percent = 0;
+    QString m_applicationKey;
 };

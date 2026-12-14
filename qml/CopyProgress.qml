@@ -15,6 +15,8 @@ Item {
     width: 30
     height: 30
 
+    signal clicked
+
     Rectangle {
         anchors.fill: parent
         radius: 15
@@ -58,5 +60,12 @@ Item {
         height: 14
         source: "edit-copy-symbolic"
         color: root.accentColor
+    }
+
+    MouseArea {
+        anchors.fill: parent
+        hoverEnabled: true
+        cursorShape: Qt.PointingHandCursor
+        onClicked: root.clicked()
     }
 }
