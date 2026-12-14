@@ -88,7 +88,3 @@ endif()
 install(FILES "${CMAKE_CURRENT_BINARY_DIR}/dynamic-island.autostart.desktop"
         DESTINATION "${ISLAND_AUTOSTART_DIR}"
         RENAME dynamic-island.desktop)
-
-# KWin script that keeps the island out of screenshots / screen recordings.
-install(DIRECTORY packaging/kwin-script/
-        DESTINATION share/kwin/scripts/dynamic-island-capture-guard)

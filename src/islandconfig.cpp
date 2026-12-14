@@ -6,6 +6,7 @@
 #include <QDBusConnection>
 #include <QDBusMessage>
 #include <QDBusPendingCall>
+#include <QTimer>
 #include <QtGlobal>
 
 IslandConfig::IslandConfig(QObject *parent)
@@ -25,6 +26,10 @@ IslandConfig::IslandConfig(QObject *parent)
 
     refreshTopPanel();
     reloadOwnConfig();
+
+    // With phase-0 autostart the shell's panel may not be in its config yet.
+    // Re-read once it has had time to appear so the top gap stays correct.
+    QTimer::singleShot(1200, this, &IslandConfig::refreshTopPanel);
 }
 
 void IslandConfig::reloadOwnConfig()

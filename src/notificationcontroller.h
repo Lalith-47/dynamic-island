@@ -99,6 +99,7 @@ private:
 
     bool m_available = false;
     bool m_servingDirect = false;
+    bool m_fallbackAllowed = false;
     bool m_dnd = false;
     bool m_popupsDisabled = false;
     uint m_cookie = 0;

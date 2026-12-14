@@ -5,6 +5,10 @@ Comment=Floating media island for KDE Plasma
 Exec=@ISLAND_EXEC@
 Icon=preferences-desktop
 Terminal=false
+StartupNotify=false
 X-GNOME-Autostart-enabled=true
-X-KDE-autostart-after=panel
+# Phase 0 starts alongside the shell, before the panel-dependent phase.
+# Waiting for the layer-shell protocol avoids starting before Wayland is ready.
+X-KDE-autostart-phase=0
+X-KDE-Wayland-Interfaces=zwlr_layer_shell_v1
 OnlyShowIn=KDE;

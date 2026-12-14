@@ -20,6 +20,7 @@
 #include <QRegularExpression>
 #include <QStandardPaths>
 #include <QTime>
+#include <QTimer>
 #include <QUrl>
 #include <QVariantMap>
 
@@ -273,6 +274,13 @@ NotificationController::NotificationController(QObject *parent)
         QString(), kPath, kInterface,
         QStringLiteral("NotificationClosed"),
         this, SLOT(onExternalClosed(uint,uint)));
+
+    // Plasma's notification daemon may claim the name slightly after login.
+    // Only become the fallback server once it has had time to start.
+    QTimer::singleShot(5000, this, [this]() {
+        m_fallbackAllowed = true;
+        updateAvailable();
+    });
 }
 
 NotificationController::~NotificationController()
@@ -342,14 +350,17 @@ void NotificationController::updateAvailable()
     auto *iface = QDBusConnection::sessionBus().interface();
     bool registered = iface && iface->isServiceRegistered(kService);
 
-    if (!registered && !m_servingDirect) {
+    if (!registered && !m_servingDirect && m_fallbackAllowed) {
         tryRegisterFallbackServer();
         registered = m_servingDirect;
     } else if (m_servingDirect && iface) {
         const QString owner = iface->serviceOwner(kService).value();
         if (!owner.isEmpty() && owner != QDBusConnection::sessionBus().baseService()) {
             QDBusConnection::sessionBus().unregisterObject(kPath);
+            QDBusConnection::sessionBus().unregisterService(kService);
             m_servingDirect = false;
+            m_cookie = 0;
+            m_popupCookie = 0;
         }
     }
 

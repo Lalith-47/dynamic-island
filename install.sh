@@ -145,11 +145,13 @@ if [[ -f "$SCRIPT_DIR/packaging/polkit/50-dynamic-island-wifi-scan.rules" \
         /etc/polkit-1/rules.d/50-dynamic-island-wifi-scan.rules
 fi
 
+# Older releases installed a KWin script that hid the island from screen
+# capture. Disable it so it cannot re-apply exclusion on the next login.
 if command -v kwriteconfig6 >/dev/null 2>&1; then
-    log "Enabling KWin screen-capture exclusion script"
     kwriteconfig6 --file kwinrc --group Plugins \
-        --key dynamic-island-capture-guardEnabled true --notify || true
+        --key dynamic-island-capture-guardEnabled false --notify || true
 fi
+rm -rf "${HOME}/.local/share/kwin/scripts/dynamic-island-capture-guard"
 
 BIN_PATH="${PREFIX}/bin/dynamic-island"
 
