@@ -137,12 +137,12 @@ Window {
     NotificationController { id: notifications }
     JobProgressController { id: copyJob }
 
-    // The Notifs settings toggle holds a notification-server inhibition so
-    // Plasma does not draw its own popup banners next to the island.
+    // While a copy job runs, let Plasma draw its job notification: that is
+    // the only UI exposed with real pause/resume/cancel controls.
     Binding {
         target: notifications
         property: "popupsDisabled"
-        value: config.disableNotificationPopups
+        value: config.disableNotificationPopups && !copyJob.active
     }
     AudioController { id: audio }
     StatusNotifierController { id: statusNotifier }
