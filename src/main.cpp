@@ -17,6 +17,7 @@
 #include "fullscreencontroller.h"
 #include "islandconfig.h"
 #include "islandscreen.h"
+#include "jobprogresscontroller.h"
 #include "mpriscontroller.h"
 #include "networkcontroller.h"
 #include "notificationcontroller.h"
@@ -41,6 +42,7 @@ int main(int argc, char *argv[])
     qmlRegisterType<BluetoothController>("org.kde.dynamicisland", 1, 0, "BluetoothController");
     qmlRegisterType<BrightnessMonitor>("org.kde.dynamicisland", 1, 0, "BrightnessMonitor");
     qmlRegisterType<FullscreenController>("org.kde.dynamicisland", 1, 0, "FullscreenController");
+    qmlRegisterType<JobProgressController>("org.kde.dynamicisland", 1, 0, "JobProgressController");
     qmlRegisterType<MprisController>("org.kde.dynamicisland", 1, 0, "MprisController");
     qmlRegisterType<NetworkController>("org.kde.dynamicisland", 1, 0, "NetworkController");
     qmlRegisterType<NotificationController>("org.kde.dynamicisland", 1, 0, "NotificationController");

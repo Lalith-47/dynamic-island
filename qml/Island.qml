@@ -31,6 +31,8 @@ Window {
     readonly property bool bellVisible: !win.expanded && config.notificationsEnabled
                                         && notifications.hasUnread && !notifications.dnd
                                         && !win.fullscreenHidden
+    readonly property bool copyVisible: !win.expanded && copyJob.active
+                                        && !win.fullscreenHidden
     // The hover feedback is independent of "open on hover": hovering always
     // gives the collapsed pill a small springy bounce so it feels alive, but
     // the island only opens on hover when hoverToOpen is enabled (a click
@@ -133,6 +135,7 @@ Window {
     BluetoothController { id: bluetooth }
     PowerController { id: power }
     NotificationController { id: notifications }
+    JobProgressController { id: copyJob }
 
     // The Notifs settings toggle holds a notification-server inhibition so
     // Plasma does not draw its own popup banners next to the island.
@@ -319,14 +322,24 @@ Window {
             let right = left + activeCollapsedWidth + 12;
             const top = 0;
             let bottom = collapsedHeight + 6;
-            if (win.bellVisible && !collapseTransition.running) {
-                if (config.notificationDirection === 0) {
-                    bottom = Math.max(bottom, notificationBell.y + notificationBell.height + 6);
-                } else if (config.notificationDirection === 1) {
-                    left = Math.min(left, Math.max(0, notificationBell.x - 6));
-                } else {
-                    right = Math.max(right, Math.min(win.width,
-                                                     notificationBell.x + notificationBell.width + 6));
+            const badges = [];
+            if (win.bellVisible) {
+                badges.push(notificationBell);
+            }
+            if (win.copyVisible) {
+                badges.push(copyProgress);
+            }
+            if (!collapseTransition.running) {
+                for (let i = 0; i < badges.length; i++) {
+                    const badge = badges[i];
+                    if (config.notificationDirection === 0) {
+                        bottom = Math.max(bottom, badge.y + badge.height + 6);
+                    } else if (config.notificationDirection === 1) {
+                        left = Math.min(left, Math.max(0, badge.x - 6));
+                    } else {
+                        right = Math.max(right, Math.min(win.width,
+                                                         badge.x + badge.width + 6));
+                    }
                 }
             }
             screenInfo.setInputMask(win, Math.round(left), top,
@@ -422,6 +435,13 @@ Window {
             win.updateInputMask();
         }
         function onDndChanged() {
+            win.updateInputMask();
+        }
+    }
+
+    Connections {
+        target: copyJob
+        function onStateChanged() {
             win.updateInputMask();
         }
     }
@@ -831,13 +851,14 @@ Window {
         id: notificationBell
         objectName: "notificationBell"
         x: {
+            const shift = (win.copyVisible && win.bellVisible) ? 38 : 0;
             if (config.notificationDirection === 0) {
-                return Math.round((win.width - width) / 2);
+                return Math.round((win.width - width) / 2) + shift;
             }
             if (config.notificationDirection === 1) {
-                return Math.round((win.width - win.activeCollapsedWidth) / 2) - 6 - width;
+                return Math.round((win.width - win.activeCollapsedWidth) / 2) - 6 - width - shift;
             }
-            return Math.round((win.width + win.activeCollapsedWidth) / 2) + 6;
+            return Math.round((win.width + win.activeCollapsedWidth) / 2) + 6 + shift;
         }
         y: config.notificationDirection === 0
            ? win.collapsedHeight + 6
@@ -876,6 +897,34 @@ Window {
                 peekHideTimer.token = ++win.peekHoverToken;
                 peekHideTimer.restart();
             }
+        }
+    }
+
+    // ---------- closed-state copy progress circle ----------
+    CopyProgress {
+        id: copyProgress
+        objectName: "copyProgress"
+        x: {
+            if (config.notificationDirection === 0) {
+                return Math.round((win.width - width) / 2);
+            }
+            if (config.notificationDirection === 1) {
+                return Math.round((win.width - win.activeCollapsedWidth) / 2) - 6 - width;
+            }
+            return Math.round((win.width + win.activeCollapsedWidth) / 2) + 6;
+        }
+        y: config.notificationDirection === 0
+           ? win.collapsedHeight + 6
+           : Math.round((win.collapsedHeight - height) / 2)
+        percent: copyJob.percent
+        accentColor: win.accentColor
+        surfaceColor: win.surfaceColor
+        opacity: win.copyVisible ? 1.0 : 0.0
+        scale: win.copyVisible ? 1.0 : 0.72
+        visible: opacity > 0.01
+        Behavior on opacity { NumberAnimation { duration: 180; easing.type: Easing.OutCubic } }
+        Behavior on scale {
+            NumberAnimation { duration: 220; easing.type: Easing.OutBack; easing.overshoot: 1.4 }
         }
     }
 

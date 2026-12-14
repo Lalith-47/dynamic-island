@@ -26,6 +26,7 @@ add_executable(dynamic-island
     src/fullscreencontroller.cpp
     src/islandconfig.cpp
     src/islandscreen.cpp
+    src/jobprogresscontroller.cpp
     src/mpriscontroller.cpp
     src/networkcontroller.cpp
     src/notificationcontroller.cpp
@@ -55,6 +56,7 @@ qt_add_resources(dynamic-island "qml"
         qml/Island.qml
         qml/WaterdropShape.qml
         qml/CollapsedPill.qml
+        qml/CopyProgress.qml
         qml/ExpandedView.qml
         qml/IconButton.qml
         qml/Waveform.qml
