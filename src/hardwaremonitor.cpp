@@ -19,6 +19,9 @@ HardwareMonitor::HardwareMonitor(QObject *parent)
     m_timer.setInterval(kPollIntervalMs);
     m_timer.setTimerType(Qt::CoarseTimer);
     connect(&m_timer, &QTimer::timeout, this, &HardwareMonitor::sampleAll);
+    // Prime baseline once at startup (no timer started) so opening Hardware Monitor
+    // immediately displays real CPU% and network throughput instead of 0.
+    sampleAll();
 }
 
 void HardwareMonitor::setActive(bool active)
@@ -28,14 +31,10 @@ void HardwareMonitor::setActive(bool active)
     }
     m_active = active;
     if (m_active) {
-        m_hasCpuBaseline = false;
-        m_hasNetBaseline = false;
         sampleAll();
         m_timer.start();
     } else {
         m_timer.stop();
-        m_hasCpuBaseline = false;
-        m_hasNetBaseline = false;
     }
     Q_EMIT activeChanged();
 }
@@ -279,7 +278,19 @@ void HardwareMonitor::sampleGpu()
 
     m_gpuFreqMhz = qMax(0, curFreq);
     m_gpuMaxFreqMhz = qMax(0, maxFreq);
-    m_gpuBusyPercent = (busyPct >= 0) ? qBound(0.0, static_cast<double>(busyPct), 100.0) : -1.0;
+    if (busyPct >= 0) {
+        m_gpuBusyPercent = qBound(0.0, static_cast<double>(busyPct), 100.0);
+    } else if (maxFreq > 0 && curFreq > 0) {
+        int minFreq = 0;
+        readIntFile(m_gpuCardPath + QStringLiteral("/gt_min_freq_mhz"), &minFreq);
+        const int span = maxFreq - minFreq;
+        const double ratio = (span > 0)
+            ? static_cast<double>(curFreq - minFreq) / static_cast<double>(span)
+            : static_cast<double>(curFreq) / static_cast<double>(maxFreq);
+        m_gpuBusyPercent = qBound(0.0, ratio * 100.0, 100.0);
+    } else {
+        m_gpuBusyPercent = -1.0;
+    }
 }
 
 void HardwareMonitor::sampleDisk()

@@ -14,6 +14,8 @@ IslandSurface {
     property string fontFamily: "Noto Sans"
     property color weatherAccent: "#38BDF8"
 
+    signal enableRequested()
+
     width: 380
     height: 184
     accentColor: card.weatherAccent
@@ -109,6 +111,12 @@ IslandSurface {
             font.pixelSize: 13
             font.weight: Font.DemiBold
             color: card.isLight ? "#14161A" : Qt.rgba(1, 1, 1, 0.94)
+        }
+
+        MouseArea {
+            anchors.fill: parent
+            cursorShape: Qt.PointingHandCursor
+            onClicked: card.enableRequested()
         }
     }
 

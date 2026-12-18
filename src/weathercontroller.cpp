@@ -1,5 +1,8 @@
 #include "weathercontroller.h"
 
+#include <KConfigGroup>
+#include <KSharedConfig>
+
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QJsonObject>
@@ -28,6 +31,16 @@ WeatherController::WeatherController(QObject *parent)
     m_refreshTimer->setInterval(kRefreshIntervalMs);
     m_refreshTimer->setSingleShot(false);
     connect(m_refreshTimer, &QTimer::timeout, this, &WeatherController::refresh);
+
+    // Load persisted opt-in state (strictly OFF by default if never enabled).
+    KSharedConfig::Ptr cfg = KSharedConfig::openConfig(QStringLiteral("dynamicislandrc"));
+    KConfigGroup grp = cfg->group(QStringLiteral("Weather"));
+    m_city = grp.readEntry(QStringLiteral("city"), QString()).trimmed();
+    m_enabled = grp.readEntry(QStringLiteral("enabled"), false);
+    if (m_enabled) {
+        m_refreshTimer->start();
+        QTimer::singleShot(1500, this, &WeatherController::refresh);
+    }
 }
 
 WeatherController::~WeatherController()
@@ -42,6 +55,12 @@ void WeatherController::setEnabled(bool enabled)
     }
 
     m_enabled = enabled;
+    {
+        KSharedConfig::Ptr cfg = KSharedConfig::openConfig(QStringLiteral("dynamicislandrc"));
+        KConfigGroup grp = cfg->group(QStringLiteral("Weather"));
+        grp.writeEntry(QStringLiteral("enabled"), m_enabled);
+        cfg->syncNow();
+    }
     Q_EMIT enabledChanged();
 
     if (m_enabled) {
@@ -62,6 +81,12 @@ void WeatherController::setCity(const QString &city)
     }
 
     m_city = trimmed;
+    {
+        KSharedConfig::Ptr cfg = KSharedConfig::openConfig(QStringLiteral("dynamicislandrc"));
+        KConfigGroup grp = cfg->group(QStringLiteral("Weather"));
+        grp.writeEntry(QStringLiteral("city"), m_city);
+        cfg->syncNow();
+    }
     Q_EMIT cityChanged();
 
     if (m_enabled) {

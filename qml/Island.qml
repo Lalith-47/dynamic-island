@@ -23,11 +23,13 @@ Window {
     property date nowDate: new Date()
 
     readonly property real uiScale: Theme.effectiveUiScale
-    readonly property color bgBase: Theme.activeTheme.bgBottom
+    readonly property color bgBase: Theme.bgBottom
     readonly property color accent: mpris.hasPlayer && mpris.artAccent && mpris.artAccent.a > 0
         ? mpris.artAccent
-        : Theme.activeTheme.accentDefault
-    readonly property bool isLightTheme: Theme.activeTheme.isLight
+        : Theme.accentDefault
+    readonly property bool isLightTheme: Theme.isLight
+    readonly property color borderCol: Theme.resolveColor(Theme.activeTheme.borderSubtle,
+                                                          Theme.isLight ? "#D8DBE1" : "#1E1E22")
     readonly property string effectiveShape: config.shapeStyle || Theme.shapeStyle || "pill"
     readonly property string fontFam: Theme.fontFamily && Theme.fontFamily.length > 0
         ? Theme.fontFamily
@@ -100,7 +102,6 @@ Window {
     }
     WeatherController {
         id: weather
-        enabled: false
     }
     QuickLookupController {
         id: quickLookup
@@ -253,7 +254,7 @@ Window {
             bgOpacity: config.opacity
             isLight: win.isLightTheme
             shapeStyle: win.effectiveShape
-            borderColor: Theme.activeTheme.borderSubtle || "#1E1E22"
+            borderColor: win.borderCol
             fontFamily: win.fontFam
             timeText: calendar.hasUpcoming
                 ? (calendar.upcomingTitle + " · " + calendar.upcomingCountdown)
@@ -270,7 +271,7 @@ Window {
             bgOpacity: config.opacity
             isLight: win.isLightTheme
             shapeStyle: win.effectiveShape
-            borderColor: Theme.activeTheme.borderSubtle || "#1E1E22"
+            borderColor: win.borderCol
             fontFamily: win.fontFam
             trackTitle: mpris.title.length > 0 ? mpris.title : "Nothing playing"
             artistName: mpris.artist.length > 0 ? mpris.artist : "Start media playback"
@@ -300,9 +301,9 @@ Window {
             bgOpacity: config.opacity
             isLight: win.isLightTheme
             shapeStyle: win.effectiveShape
-            borderColor: Theme.activeTheme.borderSubtle || "#1E1E22"
+            borderColor: win.borderCol
             fontFamily: win.fontFam
-            calAccent: Theme.activeTheme.accentDefault
+            calAccent: Theme.accentDefault
             year: win.nowDate.getFullYear()
             month: win.nowDate.getMonth() + 1
             todayDay: win.nowDate.getDate()
@@ -318,19 +319,23 @@ Window {
             bgOpacity: config.opacity
             isLight: win.isLightTheme
             shapeStyle: win.effectiveShape
-            borderColor: Theme.activeTheme.borderSubtle || "#1E1E22"
+            borderColor: win.borderCol
             fontFamily: win.fontFam
-            weatherAccent: Theme.activeTheme.accentDefault
+            weatherAccent: Theme.accentDefault
             cityName: weather.enabled
                 ? (weather.locationName || weather.city || "Weather")
                 : "Weather (Off)"
             tempText: weather.enabled && weather.tempC.length > 0 ? (weather.tempC + "°") : "--°"
             conditionText: weather.enabled
-                ? (weather.condition || "Loading…")
-                : "Enable in Settings"
+                ? (weather.loading ? "Updating…" : (weather.error.length > 0 ? weather.error : (weather.condition || "Loading…")))
+                : "Click to enable (wttr.in)"
             windText: weather.enabled && weather.windKmph.length > 0 ? (weather.windKmph + " km/h") : "--"
             feelsLikeText: weather.enabled && weather.feelsLikeC.length > 0 ? (weather.feelsLikeC + "°") : "--°"
             humidityText: weather.enabled && weather.humidity.length > 0 ? (weather.humidity + "%") : "--"
+            onEnableRequested: {
+                weather.enabled = true;
+                weather.refresh();
+            }
         }
 
         // ---------- Expanded Page 3: Hardware Monitor ----------
@@ -341,9 +346,9 @@ Window {
             bgOpacity: config.opacity
             isLight: win.isLightTheme
             shapeStyle: win.effectiveShape
-            borderColor: Theme.activeTheme.borderSubtle || "#1E1E22"
+            borderColor: win.borderCol
             fontFamily: win.fontFam
-            baseAccent: Theme.activeTheme.accentDefault
+            baseAccent: Theme.accentDefault
             cpuPct: hardware.cpuPercent
             ramPct: hardware.ramPercent
             ramText: hardware.ramUsedGb.toFixed(1) + " / " + hardware.ramTotalGb.toFixed(1) + " GB"
@@ -361,9 +366,9 @@ Window {
             bgOpacity: config.opacity
             isLight: win.isLightTheme
             shapeStyle: win.effectiveShape
-            borderColor: Theme.activeTheme.borderSubtle || "#1E1E22"
+            borderColor: win.borderCol
             fontFamily: win.fontFam
-            baseAccent: Theme.activeTheme.accentDefault
+            baseAccent: Theme.accentDefault
             fpsValue: 60
             cpuPct: hardware.cpuPercent
             ramPct: hardware.ramPercent

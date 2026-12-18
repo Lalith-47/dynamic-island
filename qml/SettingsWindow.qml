@@ -325,6 +325,40 @@ Window {
                                 }
                             }
                         }
+
+                        // Weather city override & manual refresh
+                        RowLayout {
+                            Layout.fillWidth: true
+                            visible: win.weather !== null
+                            spacing: Theme.s(8)
+
+                            TextField {
+                                id: cityField
+                                Layout.fillWidth: true
+                                placeholderText: "Weather city (empty = auto by IP)"
+                                text: win.weather ? win.weather.city : ""
+                                color: Theme.textPrimary
+                                font.family: Theme.fontFamily
+                                font.pixelSize: Theme.fontSize("bodySmall")
+                                onAccepted: {
+                                    if (win.weather) {
+                                        win.weather.city = text.trim()
+                                        if (win.weather.enabled) win.weather.refresh()
+                                    }
+                                }
+                            }
+
+                            Button {
+                                text: "Save & Refresh"
+                                onClicked: {
+                                    if (win.weather) {
+                                        win.weather.city = cityField.text.trim()
+                                        win.weather.enabled = true
+                                        win.weather.refresh()
+                                    }
+                                }
+                            }
+                        }
                     }
 
                     // ---- Tab 1: Themes & Shape ----
@@ -386,9 +420,10 @@ Window {
                                         anchors.fill: parent
                                         cursorShape: Qt.PointingHandCursor
                                         onClicked: {
-                                            Theme.themeId = themeChip.modelData
                                             if (win.config) {
                                                 win.config.themeId = themeChip.modelData
+                                            } else {
+                                                Theme.themeId = themeChip.modelData
                                             }
                                         }
                                     }
