@@ -10,22 +10,91 @@ IslandSurface {
     property string tempText: "31°"
     property string privacyMode: ""          // "" | "camera" | "mic"
     property string fontFamily: "Noto Sans"
+    property bool mediaPlaying: false
+    property string mediaTitle: ""
+    property string mediaArtUrl: ""
+    property color mediaAccent: "#4CC9F0"
+    property var audioLevels: []
+    property real wavePhase: 0.0
 
-    implicitWidth: contentRow.implicitWidth + 40
+    implicitWidth: contentRow.implicitWidth + 36
     implicitHeight: 42
     width: implicitWidth
     height: implicitHeight
-    bloomStrength: 0.055
+    bloomStrength: mediaPlaying ? 0.105 : 0.055
     depthStrength: 0.085
-    accentColor: "#38BDF8"
+    accentColor: mediaPlaying ? mediaAccent : "#38BDF8"
     showDots: false
+
+    Timer {
+        interval: 66
+        repeat: true
+        running: pill.mediaPlaying && pill.visible
+        onTriggered: pill.wavePhase += 0.38
+    }
 
     Row {
         id: contentRow
         anchors.centerIn: parent
-        spacing: 12
+        spacing: 10
 
+        // Active video/media thumbnail (shown in collapsed pill when playing)
+        Rectangle {
+            visible: pill.mediaPlaying
+            width: 24
+            height: 24
+            radius: 7
+            color: Qt.rgba(pill.mediaAccent.r, pill.mediaAccent.g, pill.mediaAccent.b, 0.25)
+            clip: true
+            anchors.verticalCenter: parent.verticalCenter
+
+            Image {
+                anchors.fill: parent
+                source: pill.mediaArtUrl
+                fillMode: Image.PreserveAspectCrop
+                asynchronous: true
+                cache: true
+                visible: status === Image.Ready
+            }
+
+            // Play glyph fallback when no thumbnail
+            Canvas {
+                anchors.centerIn: parent
+                width: 10
+                height: 10
+                visible: !pill.mediaArtUrl || pill.mediaArtUrl.length === 0
+                onPaint: {
+                    const ctx = getContext("2d");
+                    ctx.reset();
+                    ctx.fillStyle = pill.mediaAccent.toString();
+                    ctx.beginPath();
+                    ctx.moveTo(2, 1);
+                    ctx.lineTo(9, 5);
+                    ctx.lineTo(2, 9);
+                    ctx.closePath();
+                    ctx.fill();
+                }
+            }
+        }
+
+        // Compact track title when playing (truncated cleanly)
         Text {
+            visible: pill.mediaPlaying && pill.mediaTitle.length > 0
+            text: pill.mediaTitle
+            textFormat: Text.PlainText
+            elide: Text.ElideRight
+            maximumLineCount: 1
+            width: Math.min(implicitWidth, 110)
+            font.family: pill.fontFamily
+            font.pixelSize: 13
+            font.weight: Font.DemiBold
+            color: pill.isLight ? Qt.rgba(0.08, 0.09, 0.1, 0.96) : Qt.rgba(1, 1, 1, 0.96)
+            anchors.verticalCenter: parent.verticalCenter
+        }
+
+        // Idle clock (shown when no media is playing)
+        Text {
+            visible: !pill.mediaPlaying
             text: pill.timeText
             textFormat: Text.PlainText
             font.family: pill.fontFamily
@@ -36,6 +105,7 @@ IslandSurface {
         }
 
         Rectangle {
+            visible: !pill.mediaPlaying
             width: 1
             height: 20
             radius: 0.5
@@ -44,6 +114,7 @@ IslandSurface {
         }
 
         Row {
+            visible: !pill.mediaPlaying
             spacing: 7
             anchors.verticalCenter: parent.verticalCenter
 
@@ -81,6 +152,30 @@ IslandSurface {
                 font.weight: Font.DemiBold
                 color: pill.isLight ? Qt.rgba(0.08, 0.09, 0.1, 0.96) : Qt.rgba(1, 1, 1, 0.96)
                 anchors.verticalCenter: parent.verticalCenter
+            }
+        }
+
+        // Live 5-bar audio spectrum in collapsed pill when media/video is playing
+        Row {
+            visible: pill.mediaPlaying
+            height: 18
+            spacing: 2.2
+            anchors.verticalCenter: parent.verticalCenter
+
+            Repeater {
+                model: 5
+                delegate: Rectangle {
+                    required property int index
+                    readonly property real lv: (pill.audioLevels && pill.audioLevels.length > index)
+                        ? pill.audioLevels[index]
+                        : 0
+                    readonly property real fallback: 0.25 + 0.72 * Math.abs(Math.sin(pill.wavePhase + index * 0.95))
+                    width: 2.6
+                    height: Math.max(4, Math.min(18, 4 + 14 * (lv > 0.04 ? lv : fallback)))
+                    radius: 1.3
+                    color: pill.mediaAccent
+                    anchors.verticalCenter: parent.verticalCenter
+                }
             }
         }
 

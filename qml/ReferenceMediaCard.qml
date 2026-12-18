@@ -14,7 +14,16 @@ IslandSurface {
     property string artUrl: ""
     property color mediaAccent: "#E88B61"
     property string fontFamily: "Noto Sans"
+    property var audioLevels: []
+    property real wavePhase: 0.0
     activeTab: 0
+
+    Timer {
+        interval: 66
+        repeat: true
+        running: card.playing && card.visible
+        onTriggered: card.wavePhase += 0.42
+    }
 
     signal playPauseClicked()
     signal previousClicked()
@@ -138,7 +147,7 @@ IslandSurface {
         }
     }
 
-    // 7-bar audio spectrum on right edge
+    // 7-bar live audio spectrum on right edge (flattens to dots when paused)
     Row {
         anchors.right: parent.right
         anchors.rightMargin: 28
@@ -147,14 +156,22 @@ IslandSurface {
         spacing: 2.5
 
         Repeater {
-            model: [9, 15, 7, 20, 11, 16, 8]
+            model: 7
             delegate: Rectangle {
-                required property real modelData
+                required property int index
+                readonly property real lv: (card.audioLevels && card.audioLevels.length > (index % 5))
+                    ? card.audioLevels[index % 5]
+                    : 0
+                readonly property real fallback: 0.20 + 0.78 * Math.abs(Math.sin(card.wavePhase + index * 0.85))
                 width: 2.6
-                height: modelData
+                height: card.playing
+                    ? Math.max(4, Math.min(22, 4 + 18 * (lv > 0.04 ? lv : fallback)))
+                    : 3
                 radius: 1.3
                 color: card.mediaAccent
+                opacity: card.playing ? 1.0 : 0.45
                 anchors.verticalCenter: parent.verticalCenter
+                Behavior on height { NumberAnimation { duration: 75 } }
             }
         }
     }

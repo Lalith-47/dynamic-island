@@ -69,7 +69,7 @@ Window {
     BrightnessMonitor { id: brightnessMonitor }
     AudioMonitor {
         id: audioMonitor
-        active: mpris.playing && win.expanded && win.activePage === 0
+        active: mpris.playing && !screenInfo.windowsSuspended
     }
     SystemMonitor {
         id: systemMonitor
@@ -371,6 +371,11 @@ Window {
                 : Theme.formatTime(win.nowDate)
             tempText: (weather.enabled && weather.tempC.length > 0) ? (weather.tempC + "°") : "--°"
             privacyMode: privacy.cameraActive ? "camera" : (privacy.micActive ? "mic" : "")
+            mediaPlaying: mpris.playing
+            mediaTitle: mpris.title
+            mediaArtUrl: mpris.artUrl
+            mediaAccent: win.accent
+            audioLevels: audioMonitor.levels
         }
 
         // ---------- Expanded Page 0: Media Player ----------
@@ -391,6 +396,7 @@ Window {
             artUrl: mpris.artUrl
             mediaAccent: win.accent
             playing: mpris.playing
+            audioLevels: audioMonitor.levels
             progress: mpris.progress
             elapsedText: mpris.formattedPosition || "0:00"
             remainingText: mpris.length > 0
