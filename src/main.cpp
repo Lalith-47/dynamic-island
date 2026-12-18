@@ -1,6 +1,10 @@
+#include <functional>
+#include <memory>
+
 #include <KWindowEffects>
 
 #include <QDebug>
+#include <QDir>
 #include <QGuiApplication>
 #include <QImage>
 #include <QQuickWindow>
@@ -57,6 +61,56 @@ int main(int argc, char *argv[])
     app.setDesktopFileName(QStringLiteral("dynamic-island"));
     app.setOrganizationName(QStringLiteral("dynamic-island"));
     app.setQuitOnLastWindowClosed(true);
+
+    const QStringList args = app.arguments();
+    const int demoIdx = args.indexOf(QStringLiteral("--demo"));
+    const bool demoAll = args.contains(QStringLiteral("--demo-all"));
+    if (demoAll || (demoIdx >= 0 && demoIdx + 1 < args.size())) {
+        QStringList demoStates;
+        if (demoAll) {
+            demoStates = {QStringLiteral("idle"), QStringLiteral("camera"), QStringLiteral("mic"),
+                          QStringLiteral("media"), QStringLiteral("calendar"), QStringLiteral("weather"),
+                          QStringLiteral("hardware"), QStringLiteral("gamebar")};
+        } else {
+            demoStates = {args.at(demoIdx + 1)};
+        }
+
+        const QString outDir = QDir::currentPath() + QStringLiteral("/parity/renders");
+        QDir().mkpath(outDir);
+
+        QQmlApplicationEngine demoEngine;
+        QQmlComponent demoComp(&demoEngine, QUrl(QStringLiteral("qrc:/qml/DemoHarness.qml")));
+        if (demoComp.isError()) {
+            for (const QQmlError &e : demoComp.errors()) {
+                qWarning() << "Demo QML error:" << e.toString();
+            }
+            return 1;
+        }
+        auto *win = qobject_cast<QQuickWindow *>(demoComp.create());
+        if (!win) {
+            return 1;
+        }
+
+        auto renderNext = std::make_shared<std::function<void(int)>>();
+        *renderNext = [win, demoStates, outDir, renderNext](int idx) {
+            if (idx >= demoStates.size()) {
+                QCoreApplication::quit();
+                return;
+            }
+            const QString st = demoStates.at(idx);
+            win->setProperty("demoState", st);
+            win->update();
+            QTimer::singleShot(180, win, [win, st, outDir, idx, renderNext]() {
+                const QImage img = win->grabWindow();
+                if (!img.isNull()) {
+                    img.save(outDir + QLatin1Char('/') + st + QStringLiteral(".png"));
+                }
+                (*renderNext)(idx + 1);
+            });
+        };
+        QTimer::singleShot(250, win, [renderNext]() { (*renderNext)(0); });
+        return app.exec();
+    }
 
     CompatCheck compat;
     compat.logSummary();

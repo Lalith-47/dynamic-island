@@ -103,6 +103,14 @@ qt_add_resources(dynamic-island "qml"
         qml/PrivacyDots.qml
         qml/LiveActivitiesView.qml
         qml/SettingsWindow.qml
+        qml/IslandSurface.qml
+        qml/ReferenceIdlePill.qml
+        qml/ReferenceMediaCard.qml
+        qml/ReferenceCalendarCard.qml
+        qml/ReferenceWeatherCard.qml
+        qml/ReferenceHardwareCard.qml
+        qml/ReferenceGameBar.qml
+        qml/DemoHarness.qml
 )
 
 add_executable(dynamic-island-cli
@@ -134,28 +142,13 @@ configure_file(packaging/dynamic-island.desktop.autostart.in
 install(FILES "${CMAKE_CURRENT_BINARY_DIR}/dynamic-island.desktop"
         DESTINATION share/applications)
 
-# Respect CMAKE_INSTALL_PREFIX for staged or system-wide installs (e.g.
-# PKGBUILD / DESTDIR). Only use the user's ~/.config/autostart when installing
-# directly into ~/.local.
+# Single-instance startup uses systemd --user (dynamic-island.service).
+# Do not install a duplicate XDG autostart entry.
 if(CMAKE_INSTALL_PREFIX STREQUAL "$ENV{HOME}/.local")
-    if(DEFINED ENV{XDG_CONFIG_HOME} AND NOT "$ENV{XDG_CONFIG_HOME}" STREQUAL "")
-        set(ISLAND_AUTOSTART_DIR "$ENV{XDG_CONFIG_HOME}/autostart")
-    else()
-        set(ISLAND_AUTOSTART_DIR "$ENV{HOME}/.config/autostart")
-    endif()
     set(ISLAND_SYSTEMD_USER_DIR "share/systemd/user")
 else()
-    if(CMAKE_INSTALL_PREFIX STREQUAL "/usr")
-        set(ISLAND_AUTOSTART_DIR "/etc/xdg/autostart")
-    else()
-        set(ISLAND_AUTOSTART_DIR "${CMAKE_INSTALL_PREFIX}/etc/xdg/autostart")
-    endif()
     set(ISLAND_SYSTEMD_USER_DIR "lib/systemd/user")
 endif()
-
-install(FILES "${CMAKE_CURRENT_BINARY_DIR}/dynamic-island.autostart.desktop"
-        DESTINATION "${ISLAND_AUTOSTART_DIR}"
-        RENAME dynamic-island.desktop)
 
 install(FILES packaging/dynamic-island.service
         DESTINATION "${ISLAND_SYSTEMD_USER_DIR}")

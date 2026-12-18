@@ -1,131 +1,72 @@
+pragma ComponentBehavior: Bound
 import QtQuick
 import QtQuick.Window
-import org.kde.kirigami as Kirigami
+import QtQuick.Controls as QQC2
 import org.kde.layershell as LayerShell
 import org.kde.dynamicisland 1.0
 
+// Windhawk v1.5.0 pixel-matched Dynamic Island shell for KDE Plasma 6 (Wayland).
 Window {
     id: win
-
-    // ---------- geometry ----------
-    // Widths include the outward-flaring concave waterdrop ears on both sides.
-    readonly property int collapsedWidth: 264
-    readonly property int collapsedHeight: 34
-    readonly property int alertCollapsedWidth: 304
-    readonly property int expandedWidth: 468
-    readonly property int expandedHeight: 148
-
-    // Fixed surface padding gives room for liquid overshoot and drop shadow
-    // without resizing the Wayland layer-shell surface during animations.
-    readonly property int windowPadX: 50
-    readonly property int windowPadBottom: 56
-
-    property bool expanded: false
-    property bool pointerHovering: false
-    property bool trayHovered: false
-    property int traySection: -1
-    property bool notificationPanelOpen: false
-    property bool fullscreenPeek: false
-    property int peekHoverToken: 0
-    readonly property bool fullscreenHidden: fullscreen.active && !fullscreenPeek
-    readonly property bool bellVisible: !win.expanded && config.notificationsEnabled
-                                        && notifications.hasUnread && !notifications.dnd
-                                        && !win.fullscreenHidden
-    readonly property bool copyVisible: !win.expanded && copyJob.active
-                                        && !win.fullscreenHidden
-    // The hover feedback is independent of "open on hover": hovering always
-    // gives the collapsed pill a small springy bounce so it feels alive, but
-    // the island only opens on hover when hoverToOpen is enabled (a click
-    // still opens it either way).
-    property real hoverSwell: (!expanded && pointerHovering) ? 1.0 : 0.0
-
-    // Section 3 transient HUD & System Alert state
-    property bool hudActive: false
-    property string hudIcon: ""
-    property int hudPercent: 0
-    property bool hudMuted: false
-
-    property bool alertActive: false
-    property string alertIcon: ""
-    property string alertText: ""
-    property color alertAccent: accentColor
-
-    Behavior on hoverSwell {
-        NumberAnimation {
-            duration: 300
-            easing.type: Easing.OutBack
-            easing.overshoot: 1.6
-        }
-    }
-
-    width: expandedWidth + windowPadX * 2
-    height: expandedHeight + windowPadBottom
-
-    visible: !screenInfo.windowsSuspended
+    objectName: "islandWindow"
+    title: "Dynamic Island"
     color: "transparent"
-    flags: Qt.FramelessWindowHint
+    flags: Qt.FramelessWindowHint | Qt.WindowStaysOnTopHint
+    visible: !screenInfo.windowsSuspended
 
-    // ---------- layer shell: standalone top-centre overlay ----------
+    // ---------- state ----------
+    property bool expanded: false
+    property int activePage: 0           // 0: Media, 1: Calendar, 2: Weather, 3: Hardware, 4: Game Bar
+    property bool pinnedOpen: config.pinnedOpen !== undefined ? config.pinnedOpen : false
+    property bool userHidden: false
+    property int traySection: -1         // retained for screenshot CLI compat
+    property date nowDate: new Date()
+
+    readonly property real uiScale: Theme.effectiveUiScale
+    readonly property color bgBase: Theme.activeTheme.bgBottom
+    readonly property color accent: mpris.hasPlayer && mpris.artAccent && mpris.artAccent.a > 0
+        ? mpris.artAccent
+        : Theme.activeTheme.accentDefault
+    readonly property bool isLightTheme: Theme.activeTheme.isLight
+    readonly property string effectiveShape: config.shapeStyle || Theme.shapeStyle || "pill"
+    readonly property string fontFam: Theme.fontFamily && Theme.fontFamily.length > 0
+        ? Theme.fontFamily
+        : "Noto Sans"
+
+    // Surface logical size
+    readonly property real targetW: win.expanded
+        ? (win.activePage === 4 ? 436 : 380)
+        : Math.max(186, idlePill.implicitWidth)
+    readonly property real targetH: win.expanded
+        ? (win.activePage === 4 ? 67 : 184)
+        : 42
+    readonly property int pad: 12
+
+    width: Math.round((targetW + pad * 2) * uiScale)
+    height: Math.round((targetH + pad * 2) * uiScale)
+
+    // Layer-shell configuration
     LayerShell.Window.layer: LayerShell.Window.LayerOverlay
     LayerShell.Window.anchors: LayerShell.Window.AnchorTop
-    LayerShell.Window.exclusionZone: {
-        if (config.hasTopPanel && !config.alignTopPanel) {
-            return -1;
-        }
-        return (config.reserveSpace && config.topGap > 0) ? config.topGap : -1;
-    }
-    LayerShell.Window.onExclusionZoneChanged: win.requestUpdate()
-    LayerShell.Window.screen: screenInfo.primaryScreen
+    LayerShell.Window.margins.top: (effectiveShape === "notch") ? 0 : Math.max(0, config.topGap)
+    LayerShell.Window.exclusionZone: -1
     LayerShell.Window.wantsToBeOnActiveScreen: false
-    LayerShell.Window.keyboardInteractivity: (win.expanded && expandedView.needsKeyboard)
-        ? LayerShell.Window.KeyboardInteractivityOnDemand
-        : LayerShell.Window.KeyboardInteractivityNone
+    LayerShell.Window.screen: screenInfo.primaryScreen
+    LayerShell.Window.keyboardInteractivity: LayerShell.Window.KeyboardInteractivityNone
     LayerShell.Window.scope: "dynamic-island"
 
-    // ---------- data ----------
+    // ---------- backend controllers ----------
     MprisController { id: mpris }
     SessionController { id: session }
-    VolumeMonitor {
-        id: volumeMonitor
-        onVolumeHud: (vol, muted, icon) => {
-            if (config.hudEnabled && !win.expanded) {
-                win.hudIcon = icon;
-                win.hudPercent = vol;
-                win.hudMuted = muted;
-                win.hudActive = true;
-                hudTimer.restart();
-            }
-        }
-    }
-    BrightnessMonitor {
-        id: brightnessMonitor
-        onBrightnessHud: (percent, icon) => {
-            if (config.hudEnabled && !win.expanded) {
-                win.hudIcon = icon;
-                win.hudPercent = percent;
-                win.hudMuted = false;
-                win.hudActive = true;
-                hudTimer.restart();
-            }
-        }
-    }
+    VolumeMonitor { id: volumeMonitor }
+    BrightnessMonitor { id: brightnessMonitor }
     AudioMonitor {
         id: audioMonitor
-        active: mpris.playing
+        active: mpris.playing && win.expanded && win.activePage === 0
     }
     SystemMonitor {
         id: systemMonitor
         enabled: config.systemAlertsEnabled
-        onAlertTriggered: (icon, text, accentHex) => {
-            if (config.systemAlertsEnabled) {
-                win.alertIcon = icon;
-                win.alertText = text;
-                win.alertAccent = accentHex;
-                win.alertActive = true;
-                alertTimer.restart();
-                win.updateInputMask();
-            }
-        }
     }
     IslandScreen { id: screenInfo }
     FullscreenController { id: fullscreen }
@@ -136,20 +77,12 @@ Window {
     PowerController { id: power }
     NotificationController { id: notifications }
     JobProgressController { id: copyJob }
+    AudioController { id: audio }
+    StatusNotifierController { id: statusNotifier }
+
     HardwareMonitor {
         id: hardware
-        active: win.expanded && !screenInfo.windowsSuspended
-    }
-    HotkeyController {
-        id: hotkeys
-        onToggleVisibleRequested: {
-            win.visible = !win.visible;
-        }
-        onQuickLookupRequested: {
-            win.expanded = true;
-            settingsWindow.show();
-            settingsWindow.raise();
-        }
+        active: win.expanded && (win.activePage === 3 || win.activePage === 4) && !screenInfo.windowsSuspended
     }
     PrivacyMonitor {
         id: privacy
@@ -170,6 +103,18 @@ Window {
         id: quickLookup
         enabled: false
     }
+    HotkeyController {
+        id: hotkeys
+        onToggleVisibleRequested: {
+            win.userHidden = !win.userHidden;
+        }
+        onQuickLookupRequested: {
+            win.userHidden = false;
+            win.expanded = true;
+            settingsWindow.show();
+            settingsWindow.raise();
+        }
+    }
 
     SettingsWindow {
         id: settingsWindow
@@ -179,1205 +124,297 @@ Window {
         lookup: quickLookup
     }
 
-    // Wire IslandConfig theme/typography/clock/animation properties into the Theme singleton.
-    // Guarded with undefined checks so initialization ordering or missing properties never crash.
-    Binding {
-        target: Theme
-        property: "themeId"
-        value: config.themeId
-        when: config.themeId !== undefined
-    }
-    Binding {
-        target: Theme
-        property: "shapeStyle"
-        value: config.shapeStyle
-        when: config.shapeStyle !== undefined
-    }
-    Binding {
-        target: Theme
-        property: "uiScale"
-        value: config.uiScale
-        when: config.uiScale !== undefined
-    }
-    Binding {
-        target: Theme
-        property: "fontScale"
-        value: config.fontScale
-        when: config.fontScale !== undefined
-    }
-    Binding {
-        target: Theme
-        property: "fontFamily"
-        value: config.fontFamily
-        when: config.fontFamily !== undefined
-    }
-    Binding {
-        target: Theme
-        property: "clock24Hour"
-        value: config.clock24Hour
-        when: config.clock24Hour !== undefined
-    }
-    Binding {
-        target: Theme
-        property: "clockShowSeconds"
-        value: config.clockShowSeconds
-        when: config.clockShowSeconds !== undefined
-    }
-    Binding {
-        target: Theme
-        property: "datePattern"
-        value: config.datePattern
-        when: config.datePattern !== undefined
-    }
-    Binding {
-        target: Theme
-        property: "animationStyle"
-        value: config.animationStyle
-        when: config.animationStyle !== undefined
-    }
-    Binding {
-        target: Theme
-        property: "animationSpeed"
-        value: config.animationSpeed
-        when: config.animationSpeed !== undefined
-    }
+    // ---------- sync config -> Theme singleton ----------
+    Binding { target: Theme; property: "themeId"; value: config.themeId; when: config.themeId !== undefined }
+    Binding { target: Theme; property: "shapeStyle"; value: config.shapeStyle; when: config.shapeStyle !== undefined }
+    Binding { target: Theme; property: "uiScale"; value: config.uiScale; when: config.uiScale !== undefined }
+    Binding { target: Theme; property: "fontScale"; value: config.fontScale; when: config.fontScale !== undefined }
+    Binding { target: Theme; property: "fontFamily"; value: config.fontFamily; when: config.fontFamily !== undefined }
+    Binding { target: Theme; property: "clock24Hour"; value: config.clock24Hour; when: config.clock24Hour !== undefined }
+    Binding { target: Theme; property: "clockShowSeconds"; value: config.clockShowSeconds; when: config.clockShowSeconds !== undefined }
+    Binding { target: Theme; property: "datePattern"; value: config.datePattern; when: config.datePattern !== undefined }
+    Binding { target: Theme; property: "animationStyle"; value: config.animationStyle; when: config.animationStyle !== undefined }
+    Binding { target: Theme; property: "animationSpeed"; value: config.animationSpeed; when: config.animationSpeed !== undefined }
 
-    // While a copy job runs, let Plasma draw its job notification: that is
-    // the only UI exposed with real pause/resume/cancel controls.
-    Binding {
-        target: notifications
-        property: "popupsDisabled"
-        value: config.disableNotificationPopups && !copyJob.active
-    }
-    AudioController { id: audio }
-    StatusNotifierController { id: statusNotifier }
-
-    // ---------- Quick Timer model ----------
-    QtObject {
-        id: quickTimer
-        property int totalSeconds: 300
-        property int remainingSeconds: 300
-        property bool running: false
-        readonly property string formatted: {
-            const m = Math.floor(remainingSeconds / 60);
-            const s = remainingSeconds % 60;
-            return (m < 10 ? "0" + m : "" + m) + ":" + (s < 10 ? "0" + s : "" + s);
-        }
-
-        function setMinutes(mins) {
-            running = false;
-            totalSeconds = Math.max(60, mins * 60);
-            remainingSeconds = totalSeconds;
-        }
-        function adjustSeconds(delta) {
-            const next = Math.max(0, Math.min(5400, remainingSeconds + delta));
-            remainingSeconds = next;
-            if (!running) {
-                totalSeconds = Math.max(60, next);
-            }
-        }
-        function toggle() {
-            if (remainingSeconds <= 0) {
-                remainingSeconds = totalSeconds;
-            }
-            running = !running;
-        }
-        function reset() {
-            running = false;
-            remainingSeconds = totalSeconds;
-        }
-    }
-
+    // Clock update (parks completely when hidden/suspended!)
     Timer {
-        interval: 1000
-        running: quickTimer.running && config.timerEnabled
+        interval: Theme.clockShowSeconds ? 1000 : 15000
+        running: win.visible && !win.userHidden && !fullscreen.active
         repeat: true
-        onTriggered: {
-            if (quickTimer.remainingSeconds > 1) {
-                quickTimer.remainingSeconds -= 1;
-            } else {
-                quickTimer.remainingSeconds = 0;
-                quickTimer.running = false;
-                systemMonitor.sendNotification(qsTr("Timer Finished"), qsTr("Your Dynamic Island countdown ended."));
-                if (config.systemAlertsEnabled) {
-                    win.alertIcon = "chronometer";
-                    win.alertText = qsTr("Timer Done");
-                    win.alertAccent = win.accentColor;
-                    win.alertActive = true;
-                    alertTimer.restart();
-                    win.updateInputMask();
-                }
-            }
-        }
+        triggeredOnStart: true
+        onTriggered: win.nowDate = new Date()
     }
 
-    Connections {
-        target: config
-        function onActivitiesChanged() {
-            if (!config.hudEnabled) {
-                win.hudActive = false;
-                hudTimer.stop();
-            }
-            if (!config.systemAlertsEnabled) {
-                win.alertActive = false;
-                alertTimer.stop();
-                win.updateInputMask();
-            }
-            if (!config.timerEnabled) {
-                quickTimer.running = false;
-            }
-        }
-    }
-
+    // Auto-collapse timer after mouse leaves (if not pinned)
     Timer {
-        id: hudTimer
-        interval: 1600
-        repeat: false
-        onTriggered: win.hudActive = false
-    }
-
-    Timer {
-        id: alertTimer
-        interval: 2800
+        id: collapseTimer
+        interval: 380
         repeat: false
         onTriggered: {
-            win.alertActive = false;
-            win.updateInputMask();
-        }
-    }
-
-    // ---------- colors ----------
-    readonly property color defaultNotchColor: "#050507"
-    readonly property color schemeAccent: Kirigami.Theme.highlightColor
-
-    property color baseColor: {
-        if (config.colorMode === 1) {
-            return wallpaper.color.a > 0.001 ? wallpaper.color : defaultNotchColor;
-        }
-        if (config.colorMode === 2) {
-            return config.customColor;
-        }
-        return defaultNotchColor;
-    }
-
-    property color textColor: {
-        if (config.colorMode === 0) {
-            return "#f5f5f7";
-        }
-        if (config.colorMode === 2) {
-            return config.customTextColor;
-        }
-        const lum = baseColor.r * 0.299 + baseColor.g * 0.587 + baseColor.b * 0.114;
-        return lum > 0.55 ? "#16161a" : "#f5f5f7";
-    }
-
-    property color accentColor: {
-        if (config.colorMode === 1) {
-            return wallpaper.accent.a > 0.001 ? wallpaper.accent : schemeAccent;
-        }
-        if (config.colorMode === 2) {
-            return config.customAccent;
-        }
-        return (mpris.hasPlayer && mpris.artAccent.a > 0.001) ? mpris.artAccent : schemeAccent;
-    }
-
-    property color surfaceColor: Qt.rgba(
-        baseColor.r,
-        baseColor.g,
-        baseColor.b,
-        config.colorMode === 0 ? Math.max(0.96, config.opacity) : config.opacity
-    )
-
-    property color rimGlowColor: {
-        if (win.alertActive) {
-            return Qt.rgba(win.alertAccent.r, win.alertAccent.g, win.alertAccent.b, 0.35);
-        }
-        if (config.colorMode === 0 && !config.darkOutline) {
-            return Qt.rgba(0, 0, 0, 0);
-        }
-        if (mpris.playing && mpris.artAccent.a > 0.001 && config.colorMode === 0) {
-            return Qt.rgba(mpris.artAccent.r, mpris.artAccent.g, mpris.artAccent.b, 0.28);
-        }
-        return Qt.rgba(win.textColor.r, win.textColor.g, win.textColor.b, 0.09);
-    }
-
-    Behavior on rimGlowColor { ColorAnimation { duration: 350 } }
-
-    readonly property int activeCollapsedWidth: win.alertActive
-        ? win.alertCollapsedWidth
-        : win.collapsedWidth
-
-    function updateInputMask() {
-        if (win.expanded || collapseTransition.running) {
-            if (config.trayDirection === 0) {
-                const extra = config.trayEnabled ? trayBar.height + 4 : 0;
-                const maskWidth = Math.max(expandedWidth + 8,
-                                           config.trayEnabled ? trayBar.width + 14 : 0);
-                const mx = Math.round((win.width - maskWidth) / 2);
-                screenInfo.setInputMask(win, mx, 0, maskWidth, expandedHeight + 6 + extra);
-            } else if (config.trayDirection === 1) {
-                screenInfo.setInputMask(win, 2, 0, windowPadX + expandedWidth - 2,
-                                        expandedHeight + 6);
-            } else {
-                screenInfo.setInputMask(win, windowPadX, 0, win.width - windowPadX,
-                                        expandedHeight + 6);
-            }
-        } else {
-            let left = Math.round((win.width - activeCollapsedWidth) / 2) - 6;
-            let right = left + activeCollapsedWidth + 12;
-            const top = 0;
-            let bottom = collapsedHeight + 6;
-            const badges = [];
-            if (win.bellVisible) {
-                badges.push(notificationBell);
-            }
-            if (win.copyVisible) {
-                badges.push(copyProgress);
-            }
-            if (!collapseTransition.running) {
-                for (let i = 0; i < badges.length; i++) {
-                    const badge = badges[i];
-                    if (config.notificationDirection === 0) {
-                        bottom = Math.max(bottom, badge.y + badge.height + 6);
-                    } else if (config.notificationDirection === 1) {
-                        left = Math.min(left, Math.max(0, badge.x - 6));
-                    } else {
-                        right = Math.max(right, Math.min(win.width,
-                                                         badge.x + badge.width + 6));
-                    }
-                }
-            }
-            screenInfo.setInputMask(win, Math.round(left), top,
-                                    Math.round(right - left), Math.round(bottom - top));
-        }
-    }
-
-    function updateTrayMask() {
-        if (!trayWindow.visible) {
-            screenInfo.setInputMask(trayWindow, 0, 0, 1, 1);
-            return;
-        }
-        const mx = Math.round(Math.max(0, trayWindow.panelX - 4));
-        const my = Math.round(Math.max(0, trayWindow.panelY - 4));
-        const maskWidth = Math.min(trayPanel.width + 8, trayWindow.width - mx);
-        const maskHeight = Math.min(trayPanel.height + 8, trayWindow.height - my);
-        screenInfo.setInputMask(trayWindow, mx, my, maskWidth, maskHeight);
-    }
-
-    function updateNotificationMask() {
-        if (!notificationWindow.visible) {
-            screenInfo.setInputMask(notificationWindow, 0, 0, 1, 1);
-            return;
-        }
-        const mx = Math.round(Math.max(0, notificationWindow.panelX - 4));
-        const my = Math.round(Math.max(0, notificationWindow.panelY - 4));
-        const maskWidth = Math.min(notificationPanel.width + 8, notificationWindow.width - mx);
-        const maskHeight = Math.min(notificationPanel.height + 8, notificationWindow.height - my);
-        screenInfo.setInputMask(notificationWindow, mx, my, maskWidth, maskHeight);
-    }
-
-    Component.onCompleted: {
-        updateInputMask();
-        updateTrayMask();
-        updateNotificationMask();
-    }
-    onExpandedChanged: {
-        if (expanded) {
-            hoverTimer.stop();
-            pointerHovering = false;
-            hudActive = false;
-            hudTimer.stop();
-            if (config.notificationsEnabled && notifications.hasUnread
-                && !notifications.dnd && traySection < 0) {
-                notificationPanelOpen = true;
-            }
-        } else {
-            hoverCollapseTimer.stop();
-            traySection = -1;
-            trayHovered = false;
-            if (notificationPanelOpen) {
-                notificationPanelOpen = false;
-                notifications.markAllRead();
-            }
-            if (fullscreen.active && !pointerHovering) {
-                peekHideTimer.token = ++peekHoverToken;
-                peekHideTimer.restart();
-            }
-        }
-        updateInputMask();
-        updateTrayMask();
-        updateNotificationMask();
-    }
-
-    onTraySectionChanged: {
-        if (traySection >= 0) {
-            notificationPanelOpen = false;
-            audio.refresh();
-            if (traySection === 2) {
-                network.rescan();
-            }
-            bluetooth.refresh();
-            power.refresh();
-            statusNotifier.refresh();
-        }
-        updateHoverCollapse();
-        updateTrayMask();
-    }
-
-    onNotificationPanelOpenChanged: {
-        if (notificationPanelOpen) {
-            traySection = -1;
-        } else if (expanded) {
-            notifications.markAllRead();
-        }
-        updateHoverCollapse();
-        updateNotificationMask();
-    }
-
-    Connections {
-        target: notifications
-        function onItemsChanged() {
-            win.updateInputMask();
-        }
-        function onDndChanged() {
-            win.updateInputMask();
-        }
-    }
-
-    Connections {
-        target: copyJob
-        function onStateChanged() {
-            win.updateInputMask();
-        }
-    }
-
-    Connections {
-        target: fullscreen
-        function onActiveChanged() {
-            ++win.peekHoverToken;
-            if (fullscreen.active) {
-                win.fullscreenPeek = win.pointerHovering || shellHover.hovered;
-                win.notificationPanelOpen = false;
-                win.traySection = -1;
-                win.expanded = false;
-            } else {
-                win.fullscreenPeek = false;
-            }
-            peekHideTimer.stop();
-            win.updateInputMask();
-            win.updateTrayMask();
-            win.updateNotificationMask();
-        }
-    }
-
-    // While a fullscreen window is active the island is transparent; hovering
-    // its normal spot temporarily reveals it, even with hover-to-open off.
-    Timer {
-        id: peekHideTimer
-        property int token: 0
-        interval: 280
-        onTriggered: {
-            if (fullscreen.active && !win.expanded && token === win.peekHoverToken) {
-                win.fullscreenPeek = false;
-            }
-        }
-    }
-
-    Connections {
-        target: config
-        function onActivitiesChanged() {
-            if (!config.trayEnabled) {
-                win.traySection = -1;
-                win.trayHovered = false;
-                hoverCollapseTimer.stop();
-            }
-            win.updateInputMask();
-            win.updateTrayMask();
-        }
-        function onTrayDirectionChanged() {
-            win.trayHovered = false;
-            win.updateInputMask();
-            win.updateTrayMask();
-            win.updateNotificationMask();
-            win.updateHoverCollapse();
-        }
-        function onNotificationsConfigChanged() {
-            if (!config.notificationsEnabled) {
-                win.notificationPanelOpen = false;
-            }
-            win.updateInputMask();
-            win.updateNotificationMask();
-        }
-        function onNotificationDirectionChanged() {
-            win.updateInputMask();
-            win.updateNotificationMask();
-        }
-        function onHoverToOpenChanged() {
-            if (!config.hoverToOpen) {
-                hoverTimer.stop();
-                hoverCollapseTimer.stop();
-            } else {
-                win.updateHoverCollapse();
-            }
-        }
-    }
-
-    function updateHoverCollapse() {
-        if (!win.expanded || !config.hoverToOpen) {
-            hoverCollapseTimer.stop();
-            return;
-        }
-        if (win.traySection >= 0 || win.trayHovered || win.notificationPanelOpen
-            || shellHover.hovered || expandedView.interacting) {
-            hoverCollapseTimer.stop();
-        } else {
-            hoverCollapseTimer.restart();
-        }
-    }
-
-    // ---------- open / close behaviour ----------
-    Timer {
-        id: hoverTimer
-        interval: 210
-        repeat: false
-        onTriggered: win.expanded = true
-    }
-
-    Timer {
-        id: hoverCollapseTimer
-        interval: 140
-        repeat: false
-        onTriggered: {
-            if (win.expanded && config.hoverToOpen && win.traySection < 0
-                && !win.trayHovered && !win.notificationPanelOpen
-                && !shellHover.hovered && !expandedView.interacting) {
+            if (!win.pinnedOpen && !shellHover.hovered) {
                 win.expanded = false;
             }
         }
     }
 
-    // Catch clicks in the tiny shadow margin around the expanded island.
-    MouseArea {
-        anchors.fill: parent
-        enabled: win.expanded
-        onPressed: win.expanded = false
+    // Fullscreen & user-hide handling
+    readonly property bool shouldHide: win.userHidden || (fullscreen.active && !shellHover.hovered)
+
+    function formatTimeSec(us) {
+        const s = Math.max(0, Math.floor(us / 1000000));
+        const m = Math.floor(s / 60);
+        const r = s % 60;
+        return m + ":" + (r < 10 ? "0" : "") + r;
     }
 
-    // ---------- single continuous morphing liquid notch ----------
+    function monthNameFor(m) {
+        const names = ["January","February","March","April","May","June",
+                       "July","August","September","October","November","December"];
+        return names[Math.max(0, Math.min(11, m - 1))];
+    }
+
+    function weekdayNameFor(d) {
+        const names = ["Sunday","Monday","Tuesday","Wednesday","Thursday","Friday","Saturday"];
+        return names[Math.max(0, Math.min(6, d))];
+    }
+
+    // ---------- main scaled shell ----------
     Item {
-        id: islandShell
+        id: shellRoot
+        anchors.centerIn: parent
+        width: win.targetW
+        height: win.targetH
+        scale: win.shouldHide ? 0.85 : win.uiScale
+        opacity: win.shouldHide ? 0.0 : 1.0
 
-        anchors.horizontalCenter: parent.horizontalCenter
-        y: 0
+        Behavior on opacity { NumberAnimation { duration: Theme.durationFor(180) } }
+        Behavior on scale { NumberAnimation { duration: Theme.durationFor(220); easing.type: Easing.OutCubic } }
+        Behavior on width { NumberAnimation { duration: Theme.durationFor(260); easing.type: Theme.animationStyle === "bouncy" ? Easing.OutBack : (Theme.animationStyle === "snappy" ? Easing.OutQuint : Easing.OutCubic) } }
+        Behavior on height { NumberAnimation { duration: Theme.durationFor(260); easing.type: Theme.animationStyle === "bouncy" ? Easing.OutBack : (Theme.animationStyle === "snappy" ? Easing.OutQuint : Easing.OutCubic) } }
 
-        property real visualWidth: win.collapsedWidth
-        property real visualHeight: win.collapsedHeight
-        property real earRadius: 11
-        property real bottomRadius: 14
-
-        property real collapsedOpacity: 1.0
-        property real collapsedScale: 1.0
-        property real expandedOpacity: 0.0
-        property real expandedScale: 0.90
-        property real expandedOffsetY: -10
-
-        // Smooth width changes coming from alert pill swaps...
-        property real restWidth: win.activeCollapsedWidth
-        Behavior on restWidth { NumberAnimation { duration: 220; easing.type: Easing.OutCubic } }
-
-        // ...while the hover bounce is layered on top so it keeps its spring.
-        property real targetCollapsedWidth: islandShell.restWidth + 8 * Math.max(0, win.hoverSwell)
-
-        width: visualWidth
-        height: visualHeight
-        transformOrigin: Item.Top
-        opacity: win.fullscreenHidden ? 0.0 : 1.0
-        scale: win.fullscreenHidden ? 0.88 : 1.0
-
-        Behavior on opacity {
-            NumberAnimation {
-                duration: win.fullscreenHidden ? 260 : 190
-                easing.type: win.fullscreenHidden ? Easing.InCubic : Easing.OutBack
-                easing.overshoot: win.fullscreenHidden ? 0 : 1.15
-            }
-        }
-        Behavior on scale {
-            NumberAnimation {
-                duration: win.fullscreenHidden ? 260 : 240
-                easing.type: win.fullscreenHidden ? Easing.InCubic : Easing.OutBack
-                easing.overshoot: win.fullscreenHidden ? 0 : 1.2
-            }
-        }
-
-        states: [
-            State {
-                name: "collapsed"
-                when: !win.expanded
-                PropertyChanges {
-                    islandShell.visualWidth: islandShell.targetCollapsedWidth
-                    islandShell.visualHeight: win.collapsedHeight + 3 * Math.max(0, win.hoverSwell)
-                    islandShell.earRadius: 11
-                    islandShell.bottomRadius: 14
-                    islandShell.collapsedOpacity: 1.0
-                    islandShell.collapsedScale: 1.0 + 0.015 * Math.max(0, win.hoverSwell)
-                    islandShell.expandedOpacity: 0.0
-                    islandShell.expandedScale: 0.90
-                    islandShell.expandedOffsetY: -10
-                }
-            },
-            State {
-                name: "expanded"
-                when: win.expanded
-                PropertyChanges {
-                    islandShell.visualWidth: win.expandedWidth
-                    islandShell.visualHeight: win.expandedHeight
-                    islandShell.earRadius: 16
-                    islandShell.bottomRadius: 22
-                    islandShell.collapsedOpacity: 0.0
-                    islandShell.collapsedScale: 0.86
-                    islandShell.expandedOpacity: 1.0
-                    islandShell.expandedScale: 1.0
-                    islandShell.expandedOffsetY: 0
-                }
-            }
-        ]
-
-        transitions: [
-            Transition {
-                id: openTransition
-                from: "collapsed"
-                to: "expanded"
-                ParallelAnimation {
-                    NumberAnimation {
-                        target: islandShell
-                        property: "visualWidth"
-                        duration: 360
-                        easing.type: Easing.OutBack
-                        easing.overshoot: 0.55
-                    }
-                    NumberAnimation {
-                        target: islandShell
-                        property: "visualHeight"
-                        duration: 400
-                        easing.type: Easing.OutBack
-                        easing.overshoot: 0.85
-                    }
-                    NumberAnimation {
-                        target: islandShell
-                        properties: "earRadius,bottomRadius"
-                        duration: 320
-                        easing.type: Easing.OutCubic
-                    }
-                    NumberAnimation {
-                        target: islandShell
-                        property: "collapsedOpacity"
-                        duration: 100
-                        easing.type: Easing.OutQuad
-                    }
-                    NumberAnimation {
-                        target: islandShell
-                        property: "collapsedScale"
-                        duration: 140
-                        easing.type: Easing.OutCubic
-                    }
-                    SequentialAnimation {
-                        PauseAnimation { duration: 110 }
-                        ParallelAnimation {
-                            NumberAnimation {
-                                target: islandShell
-                                property: "expandedOpacity"
-                                duration: 220
-                                easing.type: Easing.OutCubic
-                            }
-                            NumberAnimation {
-                                target: islandShell
-                                properties: "expandedScale,expandedOffsetY"
-                                duration: 270
-                                easing.type: Easing.OutCubic
-                            }
-                        }
-                    }
-                }
-            },
-            Transition {
-                id: collapseTransition
-                from: "expanded"
-                to: "collapsed"
-                onRunningChanged: {
-                    if (!running) {
-                        win.updateInputMask();
-                    }
-                }
-                ParallelAnimation {
-                    NumberAnimation {
-                        target: islandShell
-                        property: "expandedOpacity"
-                        duration: 110
-                        easing.type: Easing.OutQuad
-                    }
-                    NumberAnimation {
-                        target: islandShell
-                        properties: "expandedScale,expandedOffsetY"
-                        duration: 150
-                        easing.type: Easing.InCubic
-                    }
-                    NumberAnimation {
-                        target: islandShell
-                        properties: "visualWidth,visualHeight,earRadius,bottomRadius"
-                        duration: 270
-                        easing.type: Easing.InOutCubic
-                    }
-                    SequentialAnimation {
-                        PauseAnimation { duration: 105 }
-                        ParallelAnimation {
-                            NumberAnimation {
-                                target: islandShell
-                                property: "collapsedOpacity"
-                                duration: 165
-                                easing.type: Easing.OutCubic
-                            }
-                            NumberAnimation {
-                                target: islandShell
-                                property: "collapsedScale"
-                                duration: 190
-                                easing.type: Easing.OutCubic
-                            }
-                        }
-                    }
-                }
-            }
-        ]
-
-        WaterdropShape {
-            anchors.fill: parent
-            fillColor: win.surfaceColor
-            rimColor: win.rimGlowColor
-            earRadius: islandShell.earRadius
-            bottomRadius: islandShell.bottomRadius
-        }
-
-        // Track pointer exit across the whole open island without interfering
-        // with child button clicks or slider drags.
         HoverHandler {
             id: shellHover
-            enabled: win.expanded && config.hoverToOpen
-            onHoveredChanged: win.updateHoverCollapse()
+            onHoveredChanged: {
+                if (hovered) {
+                    collapseTimer.stop();
+                    if (config.hoverToOpen) {
+                        win.expanded = true;
+                    }
+                } else if (!win.pinnedOpen) {
+                    collapseTimer.restart();
+                }
+            }
         }
 
-        // Absorb clicks on the expanded surface itself so they do not bubble
-        // to the background dismiss catcher.
-        MouseArea {
-            anchors.fill: parent
-            anchors.leftMargin: islandShell.earRadius
-            anchors.rightMargin: islandShell.earRadius
-            enabled: win.expanded
+        // Scroll wheel switches dashboard tabs smoothly
+        WheelHandler {
+            acceptedDevices: PointerDevice.Mouse | PointerDevice.TouchPad
+            onWheel: (event) => {
+                if (!win.expanded) {
+                    win.expanded = true;
+                    return;
+                }
+                const delta = event.angleDelta.y !== 0 ? event.angleDelta.y : event.angleDelta.x;
+                if (delta < 0) {
+                    win.activePage = (win.activePage + 1) % 5;
+                } else if (delta > 0) {
+                    win.activePage = (win.activePage + 4) % 5;
+                }
+            }
         }
 
-        CollapsedPill {
-            anchors.horizontalCenter: parent.horizontalCenter
-            y: 0
-            width: win.activeCollapsedWidth - 22
-            height: win.collapsedHeight
-            opacity: islandShell.collapsedOpacity
-            scale: islandShell.collapsedScale
-            transformOrigin: Item.Top
-            visible: opacity > 0.01
-            interactive: !win.expanded
-            playing: mpris.playing
+        // Left click toggles/cycles; right click opens context menu
+        TapHandler {
+            acceptedButtons: Qt.LeftButton
+            onTapped: {
+                if (!win.expanded) {
+                    win.expanded = true;
+                }
+            }
+        }
+
+        TapHandler {
+            acceptedButtons: Qt.RightButton
+            onTapped: (eventPoint) => {
+                ctxMenu.popup();
+            }
+        }
+
+        // ---------- Collapsed Idle Pill ----------
+        ReferenceIdlePill {
+            id: idlePill
+            anchors.centerIn: parent
+            visible: !win.expanded
+            baseColor: win.bgBase
+            bgOpacity: config.opacity
+            isLight: win.isLightTheme
+            shapeStyle: win.effectiveShape
+            borderColor: Theme.activeTheme.borderSubtle || "#1E1E22"
+            fontFamily: win.fontFam
+            timeText: Theme.formatTime(win.nowDate)
+            tempText: (weather.enabled && weather.tempC.length > 0) ? (weather.tempC + "°") : "--°"
+            privacyMode: privacy.cameraActive ? "camera" : (privacy.micActive ? "mic" : "")
+        }
+
+        // ---------- Expanded Page 0: Media Player ----------
+        ReferenceMediaCard {
+            anchors.centerIn: parent
+            visible: win.expanded && win.activePage === 0
+            baseColor: win.bgBase
+            bgOpacity: config.opacity
+            isLight: win.isLightTheme
+            shapeStyle: win.effectiveShape
+            borderColor: Theme.activeTheme.borderSubtle || "#1E1E22"
+            fontFamily: win.fontFam
+            trackTitle: mpris.title.length > 0 ? mpris.title : "Nothing playing"
+            artistName: mpris.artist.length > 0 ? mpris.artist : "Start media playback"
             artUrl: mpris.artUrl
-            accentColor: win.accentColor
-            textColor: win.textColor
-            audioLevels: audioMonitor.levels
-            audioReactive: audioMonitor.hasSignal
-            hudActive: win.hudActive
-            hudIcon: win.hudIcon
-            hudPercent: win.hudPercent
-            hudMuted: win.hudMuted
-            alertActive: win.alertActive
-            alertIcon: win.alertIcon
-            alertText: win.alertText
-            alertAccent: win.alertAccent
-            timerActive: config.timerEnabled && quickTimer.running
-            timerText: quickTimer.formatted
-            onHovered: {
-                win.pointerHovering = true;
-                if (fullscreen.active) {
-                    win.fullscreenPeek = true;
-                    ++win.peekHoverToken;
-                    peekHideTimer.stop();
-                }
-                if (config.hoverToOpen) {
-                    hoverTimer.restart();
-                }
-            }
-            onHoverExited: {
-                win.pointerHovering = false;
-                hoverTimer.stop();
-                if (fullscreen.active) {
-                    peekHideTimer.token = ++win.peekHoverToken;
-                    peekHideTimer.restart();
-                }
-            }
-            onClicked: win.expanded = true
+            mediaAccent: win.accent
+            playing: mpris.playing
+            progress: mpris.progress
+            elapsedText: mpris.formattedPosition || "0:00"
+            remainingText: mpris.length > 0
+                ? ("-" + win.formatTimeSec(Math.max(0, mpris.length - mpris.position)))
+                : "0:00"
             onPlayPauseClicked: mpris.playPause()
-            onVolumeDelta: delta => volumeMonitor.setVolume(volumeMonitor.volume + delta)
-        }
-
-        ExpandedView {
-            id: expandedView
-            objectName: "expandedView"
-            anchors.horizontalCenter: parent.horizontalCenter
-            y: islandShell.expandedOffsetY
-            width: win.expandedWidth - 32
-            height: win.expandedHeight
-            opacity: islandShell.expandedOpacity
-            scale: islandShell.expandedScale
-            transformOrigin: Item.Top
-            visible: opacity > 0.01
-            player: mpris
-            volume: volumeMonitor
-            session: session
-            config: config
-            timerModel: quickTimer
-            textColor: win.textColor
-            accentColor: win.accentColor
-            notificationCount: notifications.items.length
-            hasUnreadNotifications: notifications.hasUnread
-            notificationPanelOpen: win.notificationPanelOpen
-            onInteractingChanged: win.updateHoverCollapse()
-            onSessionActionTriggered: win.expanded = false
-            onCollapseRequested: win.expanded = false
-            onToggleNotificationsRequested: win.notificationPanelOpen = !win.notificationPanelOpen
-        }
-    }
-
-    // ---------- closed-state notification bell circle (below / left / right) ----------
-    NotificationBell {
-        id: notificationBell
-        objectName: "notificationBell"
-        x: {
-            const shift = (win.copyVisible && win.bellVisible) ? 38 : 0;
-            if (config.notificationDirection === 0) {
-                return Math.round((win.width - width) / 2) + shift;
-            }
-            if (config.notificationDirection === 1) {
-                return Math.round((win.width - win.activeCollapsedWidth) / 2) - 6 - width - shift;
-            }
-            return Math.round((win.width + win.activeCollapsedWidth) / 2) + 6 + shift;
-        }
-        y: config.notificationDirection === 0
-           ? win.collapsedHeight + 6
-           : Math.round((win.collapsedHeight - height) / 2)
-        unreadCount: notifications.unreadCount
-        pulseToken: notifications.pulseToken
-        textColor: win.textColor
-        accentColor: win.accentColor
-        surfaceColor: win.surfaceColor
-        rimColor: win.rimGlowColor
-        opacity: win.bellVisible ? 1.0 : 0.0
-        scale: win.bellVisible ? 1.0 : 0.72
-        visible: opacity > 0.01
-        Behavior on opacity { NumberAnimation { duration: 180; easing.type: Easing.OutCubic } }
-        Behavior on scale {
-            NumberAnimation { duration: 220; easing.type: Easing.OutBack; easing.overshoot: 1.4 }
-        }
-        onClicked: {
-            win.traySection = -1;
-            win.notificationPanelOpen = true;
-            win.expanded = true;
-        }
-        onHovered: {
-            if (fullscreen.active) {
-                win.fullscreenPeek = true;
-                ++win.peekHoverToken;
-                peekHideTimer.stop();
-            }
-            if (config.hoverToOpen) {
-                hoverTimer.restart();
-            }
-        }
-        onHoverExited: {
-            hoverTimer.stop();
-            if (fullscreen.active) {
-                peekHideTimer.token = ++win.peekHoverToken;
-                peekHideTimer.restart();
-            }
-        }
-    }
-
-    // ---------- closed-state copy progress circle ----------
-    CopyProgress {
-        id: copyProgress
-        objectName: "copyProgress"
-        x: {
-            if (config.notificationDirection === 0) {
-                return Math.round((win.width - width) / 2);
-            }
-            if (config.notificationDirection === 1) {
-                return Math.round((win.width - win.activeCollapsedWidth) / 2) - 6 - width;
-            }
-            return Math.round((win.width + win.activeCollapsedWidth) / 2) + 6;
-        }
-        y: config.notificationDirection === 0
-           ? win.collapsedHeight + 6
-           : Math.round((win.collapsedHeight - height) / 2)
-        percent: copyJob.percent
-        accentColor: win.accentColor
-        surfaceColor: win.surfaceColor
-        opacity: win.copyVisible ? 1.0 : 0.0
-        scale: win.copyVisible ? 1.0 : 0.72
-        visible: opacity > 0.01
-        Behavior on opacity { NumberAnimation { duration: 180; easing.type: Easing.OutCubic } }
-        Behavior on scale {
-            NumberAnimation { duration: 220; easing.type: Easing.OutBack; easing.overshoot: 1.4 }
-        }
-        onClicked: copyJob.focusFileManager()
-    }
-
-    // ---------- system tray bar (below the island) ----------
-    TrayBar {
-        id: trayBar
-        objectName: "trayBar"
-        anchors.horizontalCenter: parent.horizontalCenter
-        y: win.expandedHeight
-        currentSection: win.traySection
-        textColor: win.textColor
-        accentColor: win.accentColor
-        surfaceColor: win.surfaceColor
-        opacity: win.expanded ? 1.0 : 0.0
-        scale: win.expanded ? 1.0 : 0.88
-        transformOrigin: Item.Top
-        visible: opacity > 0.01 && config.trayEnabled && config.trayDirection === 0
-        Behavior on opacity { NumberAnimation { duration: 170; easing.type: Easing.OutCubic } }
-        Behavior on scale {
-            NumberAnimation { duration: 190; easing.type: Easing.OutBack; easing.overshoot: 1.2 }
-        }
-        onSectionClicked: section => {
-            if (win.traySection === section) {
-                win.traySection = -1;
-            } else {
-                win.traySection = section;
-            }
-        }
-        onHoverChanged: hovered => {
-            win.trayHovered = hovered;
-            win.updateHoverCollapse();
-        }
-    }
-
-    // ---------- side strip (left / right of the island) ----------
-    TraySideBar {
-        id: traySide
-        objectName: "traySide"
-        side: config.trayDirection
-        x: config.trayDirection === 1 ? (windowPadX - 8 - 36)
-                                      : (windowPadX + expandedWidth)
-        y: 0
-        width: 44
-        height: win.expandedHeight
-        currentSection: win.traySection
-        textColor: win.textColor
-        accentColor: win.accentColor
-        surfaceColor: win.surfaceColor
-        opacity: win.expanded ? 1.0 : 0.0
-        scale: win.expanded ? 1.0 : 0.90
-        transformOrigin: config.trayDirection === 1 ? Item.Right : Item.Left
-        visible: opacity > 0.01 && config.trayEnabled && config.trayDirection !== 0
-        Behavior on opacity { NumberAnimation { duration: 170; easing.type: Easing.OutCubic } }
-        Behavior on scale {
-            NumberAnimation { duration: 190; easing.type: Easing.OutBack; easing.overshoot: 1.2 }
-        }
-        onSectionClicked: section => {
-            if (win.traySection === section) {
-                win.traySection = -1;
-            } else {
-                win.traySection = section;
-            }
-        }
-        onHoverChanged: hovered => {
-            win.trayHovered = hovered;
-            win.updateHoverCollapse();
-        }
-    }
-
-    // ---------- system tray settings panel (below / left / right of the bar) ----------
-    Window {
-        id: trayWindow
-        objectName: "trayWindow"
-
-        readonly property int panelWidth: 440
-        readonly property int panelHeight: 460
-        readonly property real screenWidth: screenInfo.geometry.width
-        readonly property real islandScreenLeft: Math.max(0, (screenWidth - win.width) / 2)
-
-        readonly property real panelXTarget: {
-            const direction = config.trayDirection;
-            const section = Math.max(0, win.traySection);
-            let x;
-            if (direction === 0) {
-                // Below: keep the panel centred under the island.
-                x = (screenWidth - panelWidth) / 2;
-            } else {
-                const sideX = islandScreenLeft + traySide.x;
-                x = direction === 1 ? (sideX - 10 - panelWidth)
-                                    : (sideX + traySide.width + 10);
-            }
-            return Math.round(Math.max(10, Math.min(screenWidth - panelWidth - 10, x)));
-        }
-
-        readonly property real panelYTarget: {
-            const section = Math.max(0, win.traySection);
-            if (config.trayDirection === 0) {
-                const geometry = trayBar.buttonGeometry(section);
-                return Math.round(trayBar.y + geometry.bottom + 8);
-            }
-            // Side panels always line up with the volume (first) button.
-            const geometry = traySide.buttonGeometry(0);
-            return Math.round(traySide.y + geometry.top);
-        }
-
-        property real panelX: panelXTarget
-        property real panelY: panelYTarget
-        property real reveal: 0.0
-
-        Behavior on panelX { NumberAnimation { duration: 300; easing.type: Easing.OutCubic } }
-        Behavior on panelY { NumberAnimation { duration: 280; easing.type: Easing.OutCubic } }
-        Behavior on reveal {
-            NumberAnimation {
-                duration: 340
-                easing.type: Easing.OutBack
-                easing.overshoot: 0.55
-            }
-        }
-
-        visible: win.expanded && win.traySection >= 0 && config.trayEnabled
-                 && !screenInfo.windowsSuspended && !win.fullscreenHidden
-        width: Math.max(1, screenInfo.geometry.width)
-        height: Math.min(screenInfo.geometry.height, 720)
-        color: "transparent"
-        flags: Qt.FramelessWindowHint
-
-        LayerShell.Window.layer: LayerShell.Window.LayerOverlay
-        LayerShell.Window.anchors: LayerShell.Window.AnchorTop | LayerShell.Window.AnchorLeft
-        LayerShell.Window.exclusionZone: -1
-        LayerShell.Window.screen: screenInfo.primaryScreen
-        LayerShell.Window.wantsToBeOnActiveScreen: false
-        LayerShell.Window.keyboardInteractivity: LayerShell.Window.KeyboardInteractivityOnDemand
-        LayerShell.Window.scope: "dynamic-island-tray"
-
-        onVisibleChanged: {
-            reveal = visible ? 1.0 : 0.0;
-            win.updateTrayMask();
-        }
-        onPanelXChanged: win.updateTrayMask()
-        onPanelYChanged: win.updateTrayMask()
-        onWidthChanged: win.updateTrayMask()
-        onHeightChanged: win.updateTrayMask()
-
-        TrayPanel {
-            id: trayPanel
-            objectName: "trayPanel"
-            x: trayWindow.panelX
-               + (config.trayDirection === 1 ? 16.0 : (config.trayDirection === 2 ? -16.0 : 0.0))
-                 * (1.0 - trayWindow.reveal)
-            y: trayWindow.panelY
-               + ((config.trayDirection === 0 ? -14.0 : -10.0)) * (1.0 - trayWindow.reveal)
-            opacity: Math.max(0.0, Math.min(1.0, trayWindow.reveal))
-            scale: 0.90 + 0.10 * trayWindow.reveal
-            transformOrigin: config.trayDirection === 1 ? Item.TopRight
-                             : (config.trayDirection === 2 ? Item.TopLeft : Item.Top)
-            section: win.traySection
-            config: config
-            audio: audio
-            network: network
-            bluetooth: bluetooth
-            power: power
-            statuses: statusNotifier
-            notifications: notifications
-            textColor: win.textColor
-            accentColor: win.accentColor
-            surfaceColor: win.surfaceColor
-            onCloseRequested: win.traySection = -1
-            onOpenSettingsRequested: section => {
-                if (section === 0) {
-                    volumeMonitor.openSettings();
-                } else if (section === 1) {
-                    bluetooth.openSettings();
-                } else if (section === 2) {
-                    network.openSettings();
-                } else if (section === 3) {
-                    power.openSettings();
-                } else {
-                    notifications.openSettings();
+            onPreviousClicked: mpris.previous()
+            onNextClicked: mpris.next()
+            onSeekRequested: (frac) => {
+                if (mpris.canSeek && mpris.length > 0) {
+                    mpris.seekTo(frac);
                 }
             }
         }
 
-        Component.onCompleted: win.updateTrayMask()
-    }
-
-    // ---------- full notification context panel (below / left / right) ----------
-    Window {
-        id: notificationWindow
-        objectName: "notificationWindow"
-
-        readonly property int panelWidth: 420
-        readonly property real screenWidth: screenInfo.geometry.width
-        readonly property real islandScreenLeft: Math.max(0, (screenWidth - win.width) / 2)
-
-        readonly property real panelXTarget: {
-            const direction = config.notificationDirection;
-            let x;
-            if (direction === 0) {
-                x = (screenWidth - panelWidth) / 2;
-            } else if (direction === 1) {
-                const anchorLeft = (config.trayEnabled && config.trayDirection === 1)
-                    ? (islandScreenLeft + traySide.x)
-                    : (islandScreenLeft + win.windowPadX);
-                x = anchorLeft - 10 - panelWidth;
-            } else {
-                const anchorRight = (config.trayEnabled && config.trayDirection === 2)
-                    ? (islandScreenLeft + traySide.x + traySide.width)
-                    : (islandScreenLeft + win.windowPadX + win.expandedWidth);
-                x = anchorRight + 10;
-            }
-            return Math.round(Math.max(10, Math.min(screenWidth - panelWidth - 10, x)));
+        // ---------- Expanded Page 1: Calendar ----------
+        ReferenceCalendarCard {
+            anchors.centerIn: parent
+            visible: win.expanded && win.activePage === 1
+            baseColor: win.bgBase
+            bgOpacity: config.opacity
+            isLight: win.isLightTheme
+            shapeStyle: win.effectiveShape
+            borderColor: Theme.activeTheme.borderSubtle || "#1E1E22"
+            fontFamily: win.fontFam
+            calAccent: Theme.activeTheme.accentDefault
+            year: win.nowDate.getFullYear()
+            month: win.nowDate.getMonth() + 1
+            todayDay: win.nowDate.getDate()
+            monthName: win.monthNameFor(win.nowDate.getMonth() + 1)
+            weekdayName: win.weekdayNameFor(win.nowDate.getDay())
         }
 
-        readonly property real panelYTarget: {
-            if (config.notificationDirection === 0) {
-                return (config.trayEnabled && config.trayDirection === 0)
-                    ? Math.round(trayBar.y + trayBar.height + 8)
-                    : Math.round(win.expandedHeight + 8);
-            }
-            return 8;
+        // ---------- Expanded Page 2: Weather ----------
+        ReferenceWeatherCard {
+            anchors.centerIn: parent
+            visible: win.expanded && win.activePage === 2
+            baseColor: win.bgBase
+            bgOpacity: config.opacity
+            isLight: win.isLightTheme
+            shapeStyle: win.effectiveShape
+            borderColor: Theme.activeTheme.borderSubtle || "#1E1E22"
+            fontFamily: win.fontFam
+            weatherAccent: Theme.activeTheme.accentDefault
+            cityName: weather.enabled
+                ? (weather.locationName || weather.city || "Weather")
+                : "Weather (Off)"
+            tempText: weather.enabled && weather.tempC.length > 0 ? (weather.tempC + "°") : "--°"
+            conditionText: weather.enabled
+                ? (weather.condition || "Loading…")
+                : "Enable in Settings"
+            windText: weather.enabled && weather.windKmph.length > 0 ? (weather.windKmph + " km/h") : "--"
+            feelsLikeText: weather.enabled && weather.feelsLikeC.length > 0 ? (weather.feelsLikeC + "°") : "--°"
+            humidityText: weather.enabled && weather.humidity.length > 0 ? (weather.humidity + "%") : "--"
         }
 
-        property real panelX: panelXTarget
-        property real panelY: panelYTarget
-        property real reveal: 0.0
-
-        Behavior on panelX { NumberAnimation { duration: 300; easing.type: Easing.OutCubic } }
-        Behavior on panelY { NumberAnimation { duration: 280; easing.type: Easing.OutCubic } }
-        Behavior on reveal {
-            NumberAnimation {
-                duration: 340
-                easing.type: Easing.OutBack
-                easing.overshoot: 0.55
-            }
+        // ---------- Expanded Page 3: Hardware Monitor ----------
+        ReferenceHardwareCard {
+            anchors.centerIn: parent
+            visible: win.expanded && win.activePage === 3
+            baseColor: win.bgBase
+            bgOpacity: config.opacity
+            isLight: win.isLightTheme
+            shapeStyle: win.effectiveShape
+            borderColor: Theme.activeTheme.borderSubtle || "#1E1E22"
+            fontFamily: win.fontFam
+            baseAccent: Theme.activeTheme.accentDefault
+            cpuPct: hardware.cpuPercent
+            ramPct: hardware.ramPercent
+            ramText: hardware.ramUsedGb.toFixed(1) + " / " + hardware.ramTotalGb.toFixed(1) + " GB"
+            gpuPct: hardware.gpuBusyPercent >= 0 ? hardware.gpuBusyPercent : 0
+            diskPct: hardware.diskPercent
+            netUpText: (hardware.netTxKbps / 125.0).toFixed(1) + " Mbps"
+            netDownText: (hardware.netRxKbps / 125.0).toFixed(1) + " Mbps"
         }
 
-        visible: win.expanded && win.notificationPanelOpen && config.notificationsEnabled
-                 && !screenInfo.windowsSuspended && !win.fullscreenHidden
-        width: Math.max(1, screenInfo.geometry.width)
-        height: Math.min(screenInfo.geometry.height, 720)
-        color: "transparent"
-        flags: Qt.FramelessWindowHint
-
-        LayerShell.Window.layer: LayerShell.Window.LayerOverlay
-        LayerShell.Window.anchors: LayerShell.Window.AnchorTop | LayerShell.Window.AnchorLeft
-        LayerShell.Window.exclusionZone: -1
-        LayerShell.Window.screen: screenInfo.primaryScreen
-        LayerShell.Window.wantsToBeOnActiveScreen: false
-        LayerShell.Window.keyboardInteractivity: LayerShell.Window.KeyboardInteractivityOnDemand
-        LayerShell.Window.scope: "dynamic-island-notifications"
-
-        onVisibleChanged: {
-            reveal = visible ? 1.0 : 0.0;
-            win.updateNotificationMask();
-        }
-        onPanelXChanged: win.updateNotificationMask()
-        onPanelYChanged: win.updateNotificationMask()
-        onWidthChanged: win.updateNotificationMask()
-        onHeightChanged: win.updateNotificationMask()
-
-        NotificationPanel {
-            id: notificationPanel
-            objectName: "notificationPanel"
-            x: notificationWindow.panelX
-               + (config.notificationDirection === 1 ? 16.0 : (config.notificationDirection === 2 ? -16.0 : 0.0))
-                 * (1.0 - notificationWindow.reveal)
-            y: notificationWindow.panelY
-               + ((config.notificationDirection === 0 ? -14.0 : -10.0)) * (1.0 - notificationWindow.reveal)
-            opacity: Math.max(0.0, Math.min(1.0, notificationWindow.reveal))
-            scale: 0.90 + 0.10 * notificationWindow.reveal
-            transformOrigin: config.notificationDirection === 1 ? Item.TopRight
-                             : (config.notificationDirection === 2 ? Item.TopLeft : Item.Top)
-            notifications: notifications
-            textColor: win.textColor
-            accentColor: win.accentColor
-            surfaceColor: win.surfaceColor
-            onHeightChanged: win.updateNotificationMask()
-            onCloseRequested: win.notificationPanelOpen = false
-            onAppFocused: win.expanded = false
-            onOpenSettingsRequested: {
-                win.notificationPanelOpen = false;
-                expandedView.settingsTab = 3;
-                expandedView.activePage = 2;
-            }
-        }
-
-        Component.onCompleted: win.updateNotificationMask()
-    }
-
-    // Clicking anywhere outside the island dismisses it.
-    Window {
-        id: clickCatcher
-
-        property bool armed: false
-
-        visible: win.expanded && !screenInfo.windowsSuspended && !win.fullscreenHidden
-        color: "transparent"
-        flags: Qt.FramelessWindowHint
-
-        LayerShell.Window.layer: LayerShell.Window.LayerTop
-        LayerShell.Window.anchors: LayerShell.Window.AnchorTop
-            | LayerShell.Window.AnchorBottom
-            | LayerShell.Window.AnchorLeft
-            | LayerShell.Window.AnchorRight
-        LayerShell.Window.exclusionZone: -1
-        LayerShell.Window.screen: screenInfo.primaryScreen
-        LayerShell.Window.wantsToBeOnActiveScreen: false
-        LayerShell.Window.keyboardInteractivity: LayerShell.Window.KeyboardInteractivityNone
-        LayerShell.Window.scope: "dynamic-island-catcher"
-
-        MouseArea {
-            anchors.fill: parent
-            acceptedButtons: Qt.LeftButton | Qt.RightButton | Qt.MiddleButton
-            onPressed: {
-                if (clickCatcher.armed) {
-                    win.expanded = false;
-                }
-            }
-        }
-
-        Timer {
-            id: armTimer
-            interval: 120
-            repeat: false
-            onTriggered: clickCatcher.armed = true
-        }
-
-        onVisibleChanged: {
-            if (visible) {
-                armed = false;
-                armTimer.restart();
-            }
+        // ---------- Expanded Page 4: Game Bar Strip ----------
+        ReferenceGameBar {
+            anchors.centerIn: parent
+            visible: win.expanded && win.activePage === 4
+            baseColor: win.bgBase
+            bgOpacity: config.opacity
+            isLight: win.isLightTheme
+            shapeStyle: win.effectiveShape
+            borderColor: Theme.activeTheme.borderSubtle || "#1E1E22"
+            fontFamily: win.fontFam
+            baseAccent: Theme.activeTheme.accentDefault
+            fpsValue: 60
+            cpuPct: hardware.cpuPercent
+            ramPct: hardware.ramPercent
+            gpuPct: hardware.gpuBusyPercent >= 0 ? hardware.gpuBusyPercent : 0
+            diskPct: hardware.diskPercent
         }
     }
 
-    Shortcut {
-        sequence: "Escape"
-        context: Qt.ApplicationShortcut
-        enabled: win.expanded
-        onActivated: {
-            if (win.notificationPanelOpen) {
-                win.notificationPanelOpen = false;
-            } else if (win.traySection >= 0) {
-                win.traySection = -1;
-            } else {
-                win.expanded = false;
+    // ---------- Persisted Right-Click Context Menu ----------
+    QQC2.Menu {
+        id: ctxMenu
+        QQC2.MenuItem {
+            text: win.pinnedOpen ? "Unpin Expanded" : "Pin Open"
+            onTriggered: {
+                win.pinnedOpen = !win.pinnedOpen;
+                config.pinnedOpen = win.pinnedOpen;
+                if (win.pinnedOpen) win.expanded = true;
             }
+        }
+        QQC2.MenuSeparator {}
+        QQC2.Menu {
+            title: "Dashboard"
+            QQC2.MenuItem { text: "Media Player"; onTriggered: { win.activePage = 0; win.expanded = true; } }
+            QQC2.MenuItem { text: "Calendar"; onTriggered: { win.activePage = 1; win.expanded = true; } }
+            QQC2.MenuItem { text: "Weather"; onTriggered: { win.activePage = 2; win.expanded = true; } }
+            QQC2.MenuItem { text: "Hardware Monitor"; onTriggered: { win.activePage = 3; win.expanded = true; } }
+            QQC2.MenuItem { text: "Performance Strip"; onTriggered: { win.activePage = 4; win.expanded = true; } }
+        }
+        QQC2.Menu {
+            title: "Shape Style"
+            QQC2.MenuItem { text: "Pill (Default)"; onTriggered: config.shapeStyle = "pill" }
+            QQC2.MenuItem { text: "Notch (Top Flush)"; onTriggered: config.shapeStyle = "notch" }
+            QQC2.MenuItem { text: "Plasma (Rounded)"; onTriggered: config.shapeStyle = "plasma" }
+        }
+        QQC2.Menu {
+            title: "Theme"
+            QQC2.MenuItem { text: "Obsidian"; onTriggered: config.themeId = "obsidian" }
+            QQC2.MenuItem { text: "Graphite"; onTriggered: config.themeId = "graphite" }
+            QQC2.MenuItem { text: "Slate"; onTriggered: config.themeId = "slate" }
+            QQC2.MenuItem { text: "Nord"; onTriggered: config.themeId = "nord" }
+            QQC2.MenuItem { text: "Evergreen"; onTriggered: config.themeId = "evergreen" }
+            QQC2.MenuItem { text: "Espresso"; onTriggered: config.themeId = "espresso" }
+            QQC2.MenuItem { text: "Plum"; onTriggered: config.themeId = "plum" }
+            QQC2.MenuItem { text: "Porcelain (Light)"; onTriggered: config.themeId = "porcelain" }
+        }
+        QQC2.MenuSeparator {}
+        QQC2.MenuItem {
+            text: "Settings…"
+            onTriggered: {
+                settingsWindow.show();
+                settingsWindow.raise();
+                settingsWindow.requestActivate();
+            }
+        }
+        QQC2.MenuItem {
+            text: "Hide Island (Ctrl+Alt+D)"
+            onTriggered: win.userHidden = true
         }
     }
 }

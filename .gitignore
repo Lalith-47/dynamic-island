@@ -8,4 +8,10 @@ compile_commands.json
 .vscode/
 *.user
 .cache/
-*Windhawk_Source_code_For_Windows.md
+Windhawk_Source_code_For_Windows.md
+reference/
+parity/
+.venv/
+reference/
+parity/
+.venv/
