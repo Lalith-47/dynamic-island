@@ -19,8 +19,13 @@ Window {
     property int activePage: 0           // 0: Media, 1: Calendar, 2: Weather, 3: Hardware, 4: Game Bar
     property bool pinnedOpen: config.pinnedOpen !== undefined ? config.pinnedOpen : false
     property bool userHidden: false
-    property int traySection: -1         // retained for screenshot CLI compat
+    property bool hoverOnlyMode: false    // hidden until mouse moves to top hot-zone
+    property bool glassTexture: false     // false = flat Windhawk material, true = specular glass sheen
+    property int traySection: -1          // retained for screenshot CLI compat
     property date nowDate: new Date()
+    property real pageSlideOffset: 0      // bounce slide offset during tab switch
+    property real pageBounceScale: 1.0    // bounce scale during tab switch
+    property int scrollAccum: 0           // trackpad/wheel accumulator for deliberate 1-tab flips
 
     readonly property real uiScale: Theme.effectiveUiScale
     readonly property color bgBase: Theme.bgBottom
@@ -126,6 +131,10 @@ Window {
         weather: weather
         lyrics: lyrics
         lookup: quickLookup
+        glassTexture: win.glassTexture
+        hoverOnlyMode: win.hoverOnlyMode
+        onGlassTextureToggled: (enabled) => { win.glassTexture = enabled; }
+        onHoverOnlyModeToggled: (enabled) => { win.hoverOnlyMode = enabled; }
     }
 
     // ---------- sync config -> Theme singleton ----------
@@ -149,20 +158,68 @@ Window {
         onTriggered: win.nowDate = new Date()
     }
 
-    // Auto-collapse timer after mouse leaves (if not pinned and menu is closed)
+    // Auto-collapse timer after mouse leaves (if not pinned, menu closed, and settings closed)
     Timer {
         id: collapseTimer
-        interval: 380
+        interval: 750
         repeat: false
         onTriggered: {
-            if (!win.pinnedOpen && !shellHover.hovered && !ctxMenu.visible) {
+            if (!win.pinnedOpen && !shellHover.hovered && !ctxMenu.visible && !settingsWindow.visible) {
                 win.expanded = false;
             }
         }
     }
 
-    // Fullscreen & user-hide handling (suspended while context menu is open!)
-    readonly property bool shouldHide: !ctxMenu.visible && (win.userHidden || (fullscreen.active && !shellHover.hovered))
+    // Cooldown timer so one trackpad/mouse flick switches EXACTLY ONE tab
+    Timer {
+        id: scrollCooldown
+        interval: 260
+        repeat: false
+        onTriggered: win.scrollAccum = 0
+    }
+
+    // Live KWin Wayland backdrop blur sync
+    Component.onCompleted: screenInfo.setBlurEnabled(win, Boolean(config.blurEnabled))
+    Connections {
+        target: config
+        function onBlurEnabledChanged() {
+            screenInfo.setBlurEnabled(win, Boolean(config.blurEnabled));
+        }
+    }
+
+    function switchPageWithBounce(nextPage, direction) {
+        if (nextPage === win.activePage) return;
+        win.activePage = nextPage;
+        win.pageSlideOffset = direction * 34;
+        win.pageBounceScale = 0.94;
+        tabBounceAnim.restart();
+    }
+
+    ParallelAnimation {
+        id: tabBounceAnim
+        NumberAnimation {
+            target: win
+            property: "pageSlideOffset"
+            to: 0
+            duration: 300
+            easing.type: Easing.OutBack
+            easing.overshoot: 1.25
+        }
+        NumberAnimation {
+            target: win
+            property: "pageBounceScale"
+            to: 1.0
+            duration: 300
+            easing.type: Easing.OutBack
+            easing.overshoot: 1.35
+        }
+    }
+
+    // Fullscreen, hover-only, & user-hide handling (suspended while context menu/settings open!)
+    readonly property bool shouldHide: !ctxMenu.visible && !settingsWindow.visible
+        && (win.userHidden
+            || (win.hoverOnlyMode && !shellHover.hovered && !win.expanded)
+            || (fullscreen.active && !shellHover.hovered))
 
     function formatTimeSec(us) {
         const s = Math.max(0, Math.floor(us / 1000000));
@@ -210,20 +267,24 @@ Window {
             }
         }
 
-        // Scroll wheel switches dashboard tabs smoothly
+        // Scroll wheel switches dashboard tabs smoothly with cooldown + bounce animation
         WheelHandler {
             acceptedDevices: PointerDevice.Mouse | PointerDevice.TouchPad
             onWheel: (event) => {
+                if (scrollCooldown.running) return;
+                const raw = event.angleDelta.y !== 0 ? event.angleDelta.y : event.angleDelta.x;
+                if (raw === 0) return;
+                win.scrollAccum += raw;
+                if (Math.abs(win.scrollAccum) < 40) return;
+                const dir = win.scrollAccum < 0 ? 1 : -1;
+                win.scrollAccum = 0;
+                scrollCooldown.restart();
                 if (!win.expanded) {
                     win.expanded = true;
                     return;
                 }
-                const delta = event.angleDelta.y !== 0 ? event.angleDelta.y : event.angleDelta.x;
-                if (delta < 0) {
-                    win.activePage = (win.activePage + 1) % 5;
-                } else if (delta > 0) {
-                    win.activePage = (win.activePage + 4) % 5;
-                }
+                const next = (win.activePage + dir + 5) % 5;
+                win.switchPageWithBounce(next, dir);
             }
         }
 
@@ -253,6 +314,7 @@ Window {
             baseColor: win.bgBase
             bgOpacity: config.opacity
             isLight: win.isLightTheme
+            glassTexture: win.glassTexture
             shapeStyle: win.effectiveShape
             borderColor: win.borderCol
             fontFamily: win.fontFam
@@ -267,9 +329,12 @@ Window {
         ReferenceMediaCard {
             anchors.centerIn: parent
             visible: win.expanded && win.activePage === 0
+            anchors.horizontalCenterOffset: win.pageSlideOffset
+            scale: win.pageBounceScale
             baseColor: win.bgBase
             bgOpacity: config.opacity
             isLight: win.isLightTheme
+            glassTexture: win.glassTexture
             shapeStyle: win.effectiveShape
             borderColor: win.borderCol
             fontFamily: win.fontFam
@@ -297,9 +362,12 @@ Window {
         ReferenceCalendarCard {
             anchors.centerIn: parent
             visible: win.expanded && win.activePage === 1
+            anchors.horizontalCenterOffset: win.pageSlideOffset
+            scale: win.pageBounceScale
             baseColor: win.bgBase
             bgOpacity: config.opacity
             isLight: win.isLightTheme
+            glassTexture: win.glassTexture
             shapeStyle: win.effectiveShape
             borderColor: win.borderCol
             fontFamily: win.fontFam
@@ -315,9 +383,12 @@ Window {
         ReferenceWeatherCard {
             anchors.centerIn: parent
             visible: win.expanded && win.activePage === 2
+            anchors.horizontalCenterOffset: win.pageSlideOffset
+            scale: win.pageBounceScale
             baseColor: win.bgBase
             bgOpacity: config.opacity
             isLight: win.isLightTheme
+            glassTexture: win.glassTexture
             shapeStyle: win.effectiveShape
             borderColor: win.borderCol
             fontFamily: win.fontFam
@@ -342,9 +413,12 @@ Window {
         ReferenceHardwareCard {
             anchors.centerIn: parent
             visible: win.expanded && win.activePage === 3
+            anchors.horizontalCenterOffset: win.pageSlideOffset
+            scale: win.pageBounceScale
             baseColor: win.bgBase
             bgOpacity: config.opacity
             isLight: win.isLightTheme
+            glassTexture: win.glassTexture
             shapeStyle: win.effectiveShape
             borderColor: win.borderCol
             fontFamily: win.fontFam
@@ -362,9 +436,12 @@ Window {
         ReferenceGameBar {
             anchors.centerIn: parent
             visible: win.expanded && win.activePage === 4
+            anchors.horizontalCenterOffset: win.pageSlideOffset
+            scale: win.pageBounceScale
             baseColor: win.bgBase
             bgOpacity: config.opacity
             isLight: win.isLightTheme
+            glassTexture: win.glassTexture
             shapeStyle: win.effectiveShape
             borderColor: win.borderCol
             fontFamily: win.fontFam

@@ -11,6 +11,11 @@ Window {
     property var weather: null
     property var lyrics: null
     property var lookup: null
+    property bool glassTexture: false
+    property bool hoverOnlyMode: false
+
+    signal glassTextureToggled(bool enabled)
+    signal hoverOnlyModeToggled(bool enabled)
     property var privacy: null
     property var hardware: null
     property var fileTray: null
@@ -800,6 +805,58 @@ Window {
                                     win.config.blurEnabled = checked
                                 }
                             }
+                        }
+
+                        RowLayout {
+                            Layout.fillWidth: true
+                            Text {
+                                text: "Glass / Fog Opacity"
+                                color: Theme.textSecondary
+                                font.family: Theme.fontFamily
+                                font.pixelSize: Theme.fontSize("bodySmall")
+                                Layout.fillWidth: true
+                            }
+                            Text {
+                                text: Math.round((win.config ? win.config.opacity : 0.96) * 100) + "%"
+                                color: Theme.textPrimary
+                                font.family: Theme.fontFamily
+                                font.pixelSize: Theme.fontSize("bodySmall")
+                            }
+                        }
+
+                        Slider {
+                            Layout.fillWidth: true
+                            from: 0.30
+                            to: 1.00
+                            stepSize: 0.02
+                            value: win.config ? win.config.opacity : 0.96
+                            onMoved: {
+                                if (win.config) {
+                                    win.config.opacity = value
+                                }
+                            }
+                        }
+
+                        CheckBox {
+                            text: "Glass texture (top specular highlight)"
+                            checked: win.glassTexture
+                            onToggled: win.glassTextureToggled(checked)
+                        }
+
+                        CheckBox {
+                            text: "Sticky top edge (Notch — flush with screen top)"
+                            checked: Boolean(win.config && win.config.shapeStyle === "notch")
+                            onToggled: {
+                                if (win.config) {
+                                    win.config.shapeStyle = checked ? "notch" : "pill"
+                                }
+                            }
+                        }
+
+                        CheckBox {
+                            text: "Hidden until mouse hovers top area (Peek on hover)"
+                            checked: win.hoverOnlyMode
+                            onToggled: win.hoverOnlyModeToggled(checked)
                         }
                     }
 

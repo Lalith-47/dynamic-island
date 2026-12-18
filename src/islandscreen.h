@@ -45,6 +45,9 @@ public:
      */
     Q_INVOKABLE void setInputMask(QQuickWindow *window, int x, int y, int width, int height);
 
+    /** Enable or disable KWin Wayland compositor blur behind @p window. */
+    Q_INVOKABLE void setBlurEnabled(QQuickWindow *window, bool enabled);
+
 public slots:
     void refresh();
 

@@ -206,7 +206,7 @@ Item {
     // Hover-with-intent delay before switching/opening a submenu.
     Timer {
         id: submenuOpenTimer
-        interval: 110
+        interval: 160
         repeat: false
         onTriggered: {
             if (root.pendingSubmenuId.length > 0) {
@@ -216,10 +216,10 @@ Item {
         }
     }
 
-    // Grace period so pointer can cross the gap from parent to submenu panel.
+    // Generous grace period so pointer can comfortably cross to any submenu item.
     Timer {
         id: submenuCloseTimer
-        interval: 260
+        interval: 700
         repeat: false
         onTriggered: root.activeSubmenuId = ""
     }

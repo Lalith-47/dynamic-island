@@ -1,5 +1,6 @@
 #include "islandscreen.h"
 
+#include <KWindowEffects>
 #include <LayerShellQt/Window>
 
 #include <QEvent>
@@ -74,6 +75,14 @@ void IslandScreen::setInputMask(QQuickWindow *window, int x, int y, int width, i
     }
     m_masks.insert(window, rect);
     window->setMask(QRegion(rect));
+}
+
+void IslandScreen::setBlurEnabled(QQuickWindow *window, bool enabled)
+{
+    if (!window) {
+        return;
+    }
+    KWindowEffects::enableBlurBehind(window, enabled);
 }
 
 bool IslandScreen::eventFilter(QObject *watched, QEvent *event)

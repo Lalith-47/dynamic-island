@@ -15,6 +15,7 @@ Item {
     property color borderColor: "#1E1E22"
     property real borderWidth: 0.8
     property bool isLight: false
+    property bool glassTexture: false
     property string shapeStyle: "pill"       // "pill" | "notch" | "w11" | "plasma"
     property real customRadius: -1           // >= 0 overrides shapeStyle radius
 
@@ -130,13 +131,25 @@ Item {
                 ctx.fillRect(0, 0, w, h);
             }
 
+            // 3b. Optional glass top specular highlight (when glassTexture is enabled)
+            if (surface.glassTexture) {
+                const gg = ctx.createLinearGradient(0, 0, 0, Math.min(h * 0.45, 56));
+                gg.addColorStop(0.0, surface.isLight ? "rgba(255,255,255,0.42)" : "rgba(255,255,255,0.16)");
+                gg.addColorStop(0.35, surface.isLight ? "rgba(255,255,255,0.14)" : "rgba(255,255,255,0.05)");
+                gg.addColorStop(1.0, "rgba(255,255,255,0)");
+                ctx.fillStyle = gg;
+                ctx.fillRect(0, 0, w, h);
+            }
+
             ctx.restore();
 
             // 4. Subtle contour hairline
             if (surface.borderWidth > 0) {
                 roundedPath(0.5);
-                ctx.strokeStyle = surface.borderColor.toString();
-                ctx.lineWidth = surface.borderWidth;
+                ctx.strokeStyle = surface.glassTexture
+                    ? (surface.isLight ? "rgba(0,0,0,0.12)" : "rgba(255,255,255,0.20)")
+                    : surface.borderColor.toString();
+                ctx.lineWidth = surface.glassTexture ? 1.0 : surface.borderWidth;
                 ctx.stroke();
             }
         }
@@ -150,6 +163,8 @@ Item {
     onBorderColorChanged: bgCanvas.requestPaint()
     onShapeStyleChanged: bgCanvas.requestPaint()
     onCustomRadiusChanged: bgCanvas.requestPaint()
+    onGlassTextureChanged: bgCanvas.requestPaint()
+    onIsLightChanged: bgCanvas.requestPaint()
 
     Item {
         id: contentLayer
