@@ -24,3 +24,8 @@ Concise record of autonomous engineering decisions made during the v0.2.0 Linux/
 | 18 | Global shortcuts via `KF6::GlobalAccel` (`Ctrl+Alt+D`, `Ctrl+Alt+Space`) | Native Wayland global shortcut integration using `Qt6::Gui`'s `QAction` (no `Qt6::Widgets` dependency). |
 | 19 | `textFormat: Text.PlainText` on all external/untrusted strings | Prevents accidental HTML/rich-text injection from notifications, MPRIS metadata, lyrics, weather, lookup, clipboard, or CLI activity titles. |
 | 20 | Zero-cost hidden / idle state | Stops timers, `parec` capture, and `Canvas` repaints when hidden or idle to keep CPU/GPU wakeups near zero on laptops. |
+
+## Motion, Translucency & Dynamic Calendar Additions
+- **Tuned Expand Spring (`response=0.31s`, `dampingFraction=0.65`):** `0.42s` settled in `0.77s` (> `0.60s` target); `0.31s` keeps the ~6.8% Apple-style overshoot while settling inside `0.60s` (verified by `test_motion`).
+- **Native RFC 5545 `.ics` Parser + `KF6::Holidays`:** `kholidays 6.33.0` is already installed while `kcalendarcore`/`akonadi` are not; supporting `.ics` natively avoids root installs and works immediately with `~/.local/share/dynamic-island/calendars/`.
+- **Clean-room Spring Constants:** Studied Apple SwiftUI `Spring` docs and `DynamicNotchKit` / `boring.notch` timing concepts only; zero GPL code copied.

@@ -17,6 +17,22 @@ if(Qt6Test_FOUND)
     endif()
     add_test(NAME test_core COMMAND test_core)
     set_tests_properties(test_core PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
+
+    add_executable(test_motion
+        test_motion.cpp
+        ${CMAKE_SOURCE_DIR}/src/springengine.cpp
+        ${CMAKE_SOURCE_DIR}/src/springengine.h
+    )
+    target_include_directories(test_motion PRIVATE ${CMAKE_SOURCE_DIR}/src)
+    target_link_libraries(test_motion PRIVATE
+        Qt6::Core
+        Qt6::Test
+    )
+    if(CMAKE_CXX_COMPILER_ID MATCHES "GNU|Clang")
+        target_compile_options(test_motion PRIVATE -Wall -Wextra -Wpedantic)
+    endif()
+    add_test(NAME test_motion COMMAND test_motion)
+    set_tests_properties(test_motion PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
 else()
     message(STATUS "Qt6::Test not found; skipping test_core")
 endif()

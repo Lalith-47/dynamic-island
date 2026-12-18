@@ -89,6 +89,7 @@ Window {
         suspended: screenInfo.windowsSuspended
     }
     FileTrayController { id: fileTray }
+    CalendarController { id: calendar }
     ClipboardController { id: clipboard }
     LiveActivityController { id: liveActivities }
     LyricsController {
@@ -251,7 +252,9 @@ Window {
             shapeStyle: win.effectiveShape
             borderColor: Theme.activeTheme.borderSubtle || "#1E1E22"
             fontFamily: win.fontFam
-            timeText: Theme.formatTime(win.nowDate)
+            timeText: calendar.hasUpcoming
+                ? (calendar.upcomingTitle + " · " + calendar.upcomingCountdown)
+                : Theme.formatTime(win.nowDate)
             tempText: (weather.enabled && weather.tempC.length > 0) ? (weather.tempC + "°") : "--°"
             privacyMode: privacy.cameraActive ? "camera" : (privacy.micActive ? "mic" : "")
         }

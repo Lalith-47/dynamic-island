@@ -20,6 +20,7 @@
 #include "audiomonitor.h"
 #include "bluetoothcontroller.h"
 #include "brightnessmonitor.h"
+#include "calendarcontroller.h"
 #include "clipboardcontroller.h"
 #include "compatcheck.h"
 #include "filetraycontroller.h"
@@ -38,6 +39,7 @@
 #include "privacymonitor.h"
 #include "quicklookupcontroller.h"
 #include "sessioncontroller.h"
+#include "springengine.h"
 #include "statusnotifiercontroller.h"
 #include "systemmonitor.h"
 #include "volumemonitor.h"
@@ -63,6 +65,22 @@ int main(int argc, char *argv[])
     app.setQuitOnLastWindowClosed(true);
 
     const QStringList args = app.arguments();
+    if (args.contains(QStringLiteral("--anim-lab"))) {
+        qmlRegisterType<SpringEngine>("org.kde.dynamicisland", 1, 0, "SpringEngine");
+        QQmlApplicationEngine labEngine;
+        QQmlComponent labComp(&labEngine, QUrl(QStringLiteral("qrc:/qml/AnimLabWindow.qml")));
+        if (labComp.isError()) {
+            for (const QQmlError &e : labComp.errors()) {
+                qWarning() << "AnimLab QML error:" << e.toString();
+            }
+            return 1;
+        }
+        if (!labComp.create()) {
+            return 1;
+        }
+        return app.exec();
+    }
+
     const int demoIdx = args.indexOf(QStringLiteral("--demo"));
     const bool demoAll = args.contains(QStringLiteral("--demo-all"));
     if (demoAll || (demoIdx >= 0 && demoIdx + 1 < args.size())) {
@@ -123,6 +141,7 @@ int main(int argc, char *argv[])
     qmlRegisterType<AudioMonitor>("org.kde.dynamicisland", 1, 0, "AudioMonitor");
     qmlRegisterType<BluetoothController>("org.kde.dynamicisland", 1, 0, "BluetoothController");
     qmlRegisterType<BrightnessMonitor>("org.kde.dynamicisland", 1, 0, "BrightnessMonitor");
+    qmlRegisterType<CalendarController>("org.kde.dynamicisland", 1, 0, "CalendarController");
     qmlRegisterType<ClipboardController>("org.kde.dynamicisland", 1, 0, "ClipboardController");
     qmlRegisterType<FileTrayController>("org.kde.dynamicisland", 1, 0, "FileTrayController");
     qmlRegisterType<FullscreenController>("org.kde.dynamicisland", 1, 0, "FullscreenController");
@@ -138,6 +157,7 @@ int main(int argc, char *argv[])
     qmlRegisterType<PrivacyMonitor>("org.kde.dynamicisland", 1, 0, "PrivacyMonitor");
     qmlRegisterType<QuickLookupController>("org.kde.dynamicisland", 1, 0, "QuickLookupController");
     qmlRegisterType<SessionController>("org.kde.dynamicisland", 1, 0, "SessionController");
+    qmlRegisterType<SpringEngine>("org.kde.dynamicisland", 1, 0, "SpringEngine");
     qmlRegisterType<StatusNotifierController>("org.kde.dynamicisland", 1, 0, "StatusNotifierController");
     qmlRegisterType<SystemMonitor>("org.kde.dynamicisland", 1, 0, "SystemMonitor");
     qmlRegisterType<VolumeMonitor>("org.kde.dynamicisland", 1, 0, "VolumeMonitor");

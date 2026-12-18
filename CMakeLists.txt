@@ -14,6 +14,7 @@ list(APPEND CMAKE_MODULE_PATH ${ECM_MODULE_PATH})
 find_package(Qt6 6.5 REQUIRED COMPONENTS Core Gui Qml Quick DBus Network)
 find_package(KF6Config REQUIRED)
 find_package(KF6GlobalAccel REQUIRED)
+find_package(KF6Holidays REQUIRED)
 find_package(KF6WindowSystem REQUIRED)
 find_package(LayerShellQt REQUIRED)
 
@@ -27,6 +28,7 @@ add_executable(dynamic-island
     src/audiomonitor.cpp
     src/bluetoothcontroller.cpp
     src/brightnessmonitor.cpp
+    src/calendarcontroller.cpp
     src/clipboardcontroller.cpp
     src/compatcheck.h
     src/compatcheck.cpp
@@ -48,6 +50,7 @@ add_executable(dynamic-island
     src/privacymonitor.cpp
     src/quicklookupcontroller.cpp
     src/sessioncontroller.cpp
+    src/springengine.cpp
     src/statusnotifiercontroller.cpp
     src/systemmonitor.cpp
     src/volumemonitor.cpp
@@ -70,6 +73,7 @@ target_link_libraries(dynamic-island PRIVATE
     Qt6::Network
     KF6::ConfigCore
     KF6::GlobalAccel
+    KF6::Holidays
     KF6::WindowSystem
     LayerShellQt::Interface
 )
@@ -111,6 +115,7 @@ qt_add_resources(dynamic-island "qml"
         qml/ReferenceHardwareCard.qml
         qml/ReferenceGameBar.qml
         qml/DemoHarness.qml
+        qml/AnimLabWindow.qml
 )
 
 add_executable(dynamic-island-cli
