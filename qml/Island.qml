@@ -201,7 +201,15 @@ Window {
                     const hw = Math.round(200 * win.uiScale);
                     const hh = Math.round((4 + win.hoverBottomMargin) * win.uiScale);
                     screenInfo.setInputMask(win, Math.round((win.width - hw) * 0.5), 0, hw, hh);
+                } else if (!win.expanded) {
+                    // Minimized: only the bottom portion (+ extra bottom margin) triggers expand
+                    const cw = Math.round((win.targetW + 8) * win.uiScale);
+                    const hitH = Math.round((18 + win.hoverBottomMargin) * win.uiScale);
+                    const cx = Math.max(0, Math.round((win.width - cw) * 0.5));
+                    const cy = Math.max(0, Math.round((win.targetH - 18) * win.uiScale));
+                    screenInfo.setInputMask(win, cx, cy, Math.min(win.width, cw), Math.min(win.height - cy, hitH));
                 } else {
+                    // Maximized: the entire expanded section is active on hover
                     const cw = Math.round((win.targetW + win.hoverMargin * 2) * win.uiScale);
                     const ch = Math.round((win.targetH + win.hoverBottomMargin) * win.uiScale);
                     const cx = Math.max(0, Math.round((win.width - cw) * 0.5));
