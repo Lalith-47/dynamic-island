@@ -47,8 +47,9 @@ Window {
     readonly property real targetH: win.expanded ? 184 : 42
     readonly property int pad: ctxMenu.visible ? 12 : 0
 
+    // Generous window height so scaled expanded card (e.g. uiScale=1.15) never clips bottom half
     width: Math.round(Math.max(targetW + pad * 2, ctxMenu.visible ? 560 : 0) * uiScale)
-    height: Math.round(Math.max(targetH + pad * 2, ctxMenu.visible ? 420 : 0) * uiScale)
+    height: Math.round(Math.max(targetH + pad * 2 + 24, ctxMenu.visible ? 420 : 0) * uiScale)
 
     // Layer-shell configuration
     LayerShell.Window.layer: LayerShell.Window.LayerOverlay
@@ -291,6 +292,24 @@ Window {
         return names[Math.max(0, Math.min(6, d))];
     }
 
+    // Full-window non-scaling hover tracker so moving to the bottom 50% of the
+    // expanded card NEVER loses hover or collapses prematurely.
+    HoverHandler {
+        id: shellHover
+        onHoveredChanged: {
+            if (hovered) {
+                collapseTimer.stop();
+                maskShrinkTimer.stop();
+                if (config.hoverToOpen) {
+                    win.expanded = true;
+                    win.syncBlurRegion();
+                }
+            } else if (!win.pinnedOpen && !ctxMenu.visible && !settingsWindow.visible) {
+                collapseTimer.restart();
+            }
+        }
+    }
+
     // ---------- main top-anchored scaled shell (expands cleanly DOWNWARD like Windhawk) ----------
     Item {
         id: shellRoot
@@ -299,27 +318,29 @@ Window {
         transformOrigin: Item.Top
         width: win.targetW
         height: win.targetH
-        scale: win.shouldHide ? 0.85 : win.uiScale
+        scale: win.shouldHide ? 0.85 : (win.expanded ? win.uiScale : win.uiScale * 0.99)
         opacity: win.shouldHide ? 0.0 : 1.0
 
-        Behavior on opacity { NumberAnimation { duration: Theme.durationFor(180) } }
-        Behavior on scale { NumberAnimation { duration: Theme.durationFor(220); easing.type: Easing.OutCubic } }
-        Behavior on width { NumberAnimation { duration: Theme.durationFor(260); easing.type: Theme.animationStyle === "bouncy" ? Easing.OutBack : (Theme.animationStyle === "snappy" ? Easing.OutQuint : Easing.OutCubic) } }
-        Behavior on height { NumberAnimation { duration: Theme.durationFor(260); easing.type: Theme.animationStyle === "bouncy" ? Easing.OutBack : (Theme.animationStyle === "snappy" ? Easing.OutQuint : Easing.OutCubic) } }
-
-        HoverHandler {
-            id: shellHover
-            onHoveredChanged: {
-                if (hovered) {
-                    collapseTimer.stop();
-                    maskShrinkTimer.stop();
-                    if (config.hoverToOpen) {
-                        win.expanded = true;
-                        win.syncBlurRegion();
-                    }
-                } else if (!win.pinnedOpen && !ctxMenu.visible && !settingsWindow.visible) {
-                    collapseTimer.restart();
-                }
+        Behavior on opacity { NumberAnimation { duration: 180; easing.type: Easing.OutCubic } }
+        Behavior on scale {
+            NumberAnimation {
+                duration: win.expanded ? 320 : 220
+                easing.type: win.expanded ? Easing.OutBack : Easing.OutCubic
+                easing.overshoot: 1.15
+            }
+        }
+        Behavior on width {
+            NumberAnimation {
+                duration: win.expanded ? 320 : 230
+                easing.type: win.expanded ? Easing.OutBack : Easing.OutCubic
+                easing.overshoot: 1.10
+            }
+        }
+        Behavior on height {
+            NumberAnimation {
+                duration: win.expanded ? 360 : 250
+                easing.type: win.expanded ? Easing.OutBack : Easing.OutCubic
+                easing.overshoot: 1.08
             }
         }
 
