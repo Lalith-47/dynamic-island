@@ -1,0 +1,71 @@
+name: CI
+
+on:
+  push:
+    branches: [main, master]
+  pull_request:
+
+jobs:
+  build-and-test:
+    runs-on: ubuntu-latest
+    container:
+      image: archlinux:latest
+    steps:
+      - name: Install build, test, and lint dependencies
+        run: |
+          pacman -Syu --noconfirm --needed \
+            base-devel \
+            clang \
+            cmake \
+            extra-cmake-modules \
+            git \
+            kconfig \
+            kirigami \
+            kwindowsystem \
+            layer-shell-qt \
+            ninja \
+            qt6-base \
+            qt6-declarative \
+            xorg-server-xvfb
+
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Configure
+        run: |
+          cmake -B build -S . -G Ninja \
+            -DCMAKE_BUILD_TYPE=Release \
+            -DCMAKE_EXPORT_COMPILE_COMMANDS=ON \
+            -DBUILD_TESTING=ON
+
+      - name: Build
+        run: cmake --build build --parallel
+
+      - name: Run unit tests (ctest)
+        run: QT_QPA_PLATFORM=offscreen ctest --test-dir build --output-on-failure
+
+      - name: Run QML smoke tests (xvfb-run)
+        run: |
+          RUNNER=""
+          if [ -x /usr/lib/qt6/bin/qmltestrunner ]; then
+            RUNNER=/usr/lib/qt6/bin/qmltestrunner
+          elif command -v qmltestrunner6 >/dev/null 2>&1; then
+            RUNNER="$(command -v qmltestrunner6)"
+          elif command -v qmltestrunner >/dev/null 2>&1; then
+            RUNNER="$(command -v qmltestrunner)"
+          fi
+          if [ -n "$RUNNER" ]; then
+            xvfb-run -a "$RUNNER" \
+              -import build/tests/qml_imports \
+              -input tests/tst_theme.qml
+          fi
+
+      - name: Run qmllint
+        run: |
+          qmllint -I qml qml/*.qml || true
+
+      - name: Run clang-tidy (best-effort)
+        run: |
+          if command -v clang-tidy >/dev/null 2>&1; then
+            clang-tidy -p build src/kwinfocushelper.cpp src/compatcheck.cpp || true
+          fi

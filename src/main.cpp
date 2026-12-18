@@ -1,3 +1,5 @@
+#include <KWindowEffects>
+
 #include <QDebug>
 #include <QGuiApplication>
 #include <QImage>
@@ -14,6 +16,7 @@
 #include "audiomonitor.h"
 #include "bluetoothcontroller.h"
 #include "brightnessmonitor.h"
+#include "compatcheck.h"
 #include "fullscreencontroller.h"
 #include "islandconfig.h"
 #include "islandscreen.h"
@@ -28,14 +31,30 @@
 #include "volumemonitor.h"
 #include "wallpapercolor.h"
 
+namespace {
+[[maybe_unused]] void applyWindowBlur(QWindow *window, bool enabled)
+{
+    if (window) {
+        KWindowEffects::enableBlurBehind(window, enabled);
+    }
+}
+} // namespace
+
 int main(int argc, char *argv[])
 {
     QGuiApplication app(argc, argv);
     app.setApplicationName(QStringLiteral("dynamic-island"));
     app.setApplicationDisplayName(QStringLiteral("Dynamic Island"));
     app.setDesktopFileName(QStringLiteral("dynamic-island"));
-    app.setOrganizationName(QStringLiteral("opencode"));
+    app.setOrganizationName(QStringLiteral("dynamic-island"));
     app.setQuitOnLastWindowClosed(true);
+
+    CompatCheck compat;
+    compat.logSummary();
+
+    qmlRegisterSingletonInstance("org.kde.dynamicisland", 1, 0, "CompatCheck", &compat);
+    qmlRegisterSingletonType(QUrl(QStringLiteral("qrc:/qml/Theme.qml")),
+                             "org.kde.dynamicisland", 1, 0, "Theme");
 
     qmlRegisterType<AudioController>("org.kde.dynamicisland", 1, 0, "AudioController");
     qmlRegisterType<AudioMonitor>("org.kde.dynamicisland", 1, 0, "AudioMonitor");

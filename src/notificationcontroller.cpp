@@ -1,26 +1,21 @@
 #include "notificationcontroller.h"
+#include "kwinfocushelper.h"
 
 #include <QBuffer>
 #include <QDBusArgument>
 #include <QDBusConnection>
 #include <QDBusConnectionInterface>
-#include <QDBusInterface>
 #include <QDBusMessage>
 #include <QDBusMetaType>
 #include <QDBusPendingCall>
-#include <QDBusReply>
 #include <QDBusServiceWatcher>
 #include <QDBusVariant>
 #include <QDBusVirtualObject>
-#include <QDateTime>
-#include <QFile>
 #include <QFileInfo>
 #include <QImage>
 #include <QProcess>
 #include <QRegularExpression>
-#include <QStandardPaths>
 #include <QTime>
-#include <QTimer>
 #include <QUrl>
 #include <QVariantMap>
 
@@ -117,8 +112,6 @@ QString sanitizeBody(QString text)
                  QStringLiteral("\n"));
     text.remove(QRegularExpression(QStringLiteral("<[^>]+>")));
     text.replace(QLatin1String("&amp;"), QLatin1String("&"));
-    text.replace(QLatin1String("&lt;"), QLatin1String("<"));
-    text.replace(QLatin1String("&gt;"), QLatin1String(">"));
     text.replace(QLatin1String("&quot;"), QLatin1String("\""));
     text.replace(QLatin1String("&#39;"), QLatin1String("'"));
     text.replace(QLatin1String("&nbsp;"), QLatin1String(" "));
@@ -238,8 +231,8 @@ public:
             if (member == QLatin1String("GetServerInformation")) {
                 QDBusMessage reply = message.createReply();
                 reply << QStringLiteral("Dynamic Island")
-                      << QStringLiteral("opencode")
-                      << QStringLiteral("1.0")
+                      << QStringLiteral("dynamic-island")
+                      << QStringLiteral("0.2.0")
                       << QStringLiteral("1.2");
                 connection.send(reply);
                 return true;
@@ -274,13 +267,6 @@ NotificationController::NotificationController(QObject *parent)
         QString(), kPath, kInterface,
         QStringLiteral("NotificationClosed"),
         this, SLOT(onExternalClosed(uint,uint)));
-
-    // Plasma's notification daemon may claim the name slightly after login.
-    // Only become the fallback server once it has had time to start.
-    QTimer::singleShot(5000, this, [this]() {
-        m_fallbackAllowed = true;
-        updateAvailable();
-    });
 }
 
 NotificationController::~NotificationController()
@@ -350,12 +336,13 @@ void NotificationController::updateAvailable()
     auto *iface = QDBusConnection::sessionBus().interface();
     bool registered = iface && iface->isServiceRegistered(kService);
 
-    if (!registered && !m_servingDirect && m_fallbackAllowed) {
+    if (!registered && !m_servingDirect && m_allowServerFallback) {
         tryRegisterFallbackServer();
         registered = m_servingDirect;
     } else if (m_servingDirect && iface) {
         const QString owner = iface->serviceOwner(kService).value();
-        if (!owner.isEmpty() && owner != QDBusConnection::sessionBus().baseService()) {
+        if (!m_allowServerFallback
+            || (!owner.isEmpty() && owner != QDBusConnection::sessionBus().baseService())) {
             QDBusConnection::sessionBus().unregisterObject(kPath);
             QDBusConnection::sessionBus().unregisterService(kService);
             m_servingDirect = false;
@@ -372,6 +359,16 @@ void NotificationController::updateAvailable()
         Q_EMIT availableChanged();
     }
     applyPopupInhibition();
+}
+
+void NotificationController::setAllowServerFallback(bool allow)
+{
+    if (m_allowServerFallback == allow) {
+        return;
+    }
+    m_allowServerFallback = allow;
+    Q_EMIT allowServerFallbackChanged();
+    updateAvailable();
 }
 
 void NotificationController::setDnd(bool enabled)
@@ -472,6 +469,17 @@ uint NotificationController::handleIncomingNotify(const QString &appName,
     Q_UNUSED(expireTimeout);
     if (fromMonitor && m_servingDirect) {
         return 0;
+    }
+
+    // Do not record password-manager or transient notifications in history.
+    const QVariant pwHint = unwrapVariant(hints.value(QStringLiteral("x-kde-passwordManagerHint")));
+    const bool isPasswordHint = pwHint.isValid()
+        && (pwHint.toBool() || pwHint.toInt() != 0
+            || (!pwHint.toString().isEmpty() && pwHint.toString() != QLatin1String("0")
+                && pwHint.toString().compare(QLatin1String("false"), Qt::CaseInsensitive) != 0));
+    const bool isTransient = unwrapVariant(hints.value(QStringLiteral("transient"))).toBool();
+    if (isPasswordHint || isTransient) {
+        return m_servingDirect ? (replacesId > 0 ? replacesId : m_nextExternalId++) : replacesId;
     }
 
     const uint extId = m_servingDirect
@@ -743,44 +751,7 @@ void NotificationController::focusApp(uint id)
     if (key.isEmpty()) {
         return;
     }
-    key.remove(QLatin1Char('"')).remove(QLatin1Char('\\'));
-
-    const QString path = QStandardPaths::writableLocation(QStandardPaths::TempLocation)
-        + QStringLiteral("/dynamic-island-notif-focus.js");
-    QFile file(path);
-    if (!file.open(QIODevice::WriteOnly | QIODevice::Truncate)) {
-        return;
-    }
-    const QString js = QStringLiteral(
-        "var key = \"%1\";"
-        "var list = workspace.windowList();"
-        "for (var i = 0; i < list.length; i++) {"
-        "  var w = list[i];"
-        "  var df = (w.desktopFileName || '').toLowerCase();"
-        "  var rc = (w.resourceClass || '').toLowerCase();"
-        "  var cap = (w.caption || '').toLowerCase();"
-        "  if (df.indexOf(key) !== -1 || rc.indexOf(key) !== -1 || cap.indexOf(key) !== -1) {"
-        "    if (w.minimized) w.minimized = false;"
-        "    workspace.activeWindow = w;"
-        "    break;"
-        "  }"
-        "}")
-        .arg(key);
-    file.write(js.toUtf8());
-    file.close();
-
-    QDBusInterface scripting(QStringLiteral("org.kde.KWin"),
-                             QStringLiteral("/Scripting"),
-                             QStringLiteral("org.kde.kwin.Scripting"));
-    const QDBusReply<int> scriptId = scripting.call(QStringLiteral("loadScript"), path,
-        QStringLiteral("dynamic-island-notif-focus-%1").arg(QDateTime::currentMSecsSinceEpoch()));
-    if (!scriptId.isValid()) {
-        return;
-    }
-    QDBusInterface script(QStringLiteral("org.kde.KWin"),
-                          QStringLiteral("/Scripting/Script%1").arg(scriptId.value()),
-                          QStringLiteral("org.kde.kwin.Script"));
-    script.call(QStringLiteral("run"));
+    KWinFocusHelper::focusWindowByKey(key, QStringLiteral("dynamic-island-notif-focus"), true);
 }
 
 void NotificationController::openSettings()

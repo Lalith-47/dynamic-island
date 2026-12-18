@@ -101,6 +101,7 @@ private:
     QVariant getRootProperty(const QString &service, const QString &name) const;
     static QVariant unwrapValue(const QVariant &value);
     static QString formatTime(qint64 milliseconds);
+    static QString sanitizeArtUrl(const QString &rawUrl);
 
     QString m_service;
     QString m_serviceOwner;
@@ -120,6 +121,7 @@ private:
     qreal m_rate = 1.0;
     bool m_playing = false;
     bool m_canSeek = false;
+    bool m_hasCanSeek = false;
     QElapsedTimer m_seekHoldTimer;
     QElapsedTimer m_interpClock;
     QTimer *m_timer = nullptr;

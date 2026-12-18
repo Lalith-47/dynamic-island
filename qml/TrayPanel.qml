@@ -282,6 +282,7 @@ Item {
                                 Text {
                                     Layout.fillWidth: true
                                     text: sinkRow.modelData.description
+                                    textFormat: Text.PlainText
                                     color: root.textColor
                                     font.pixelSize: 11
                                     elide: Text.ElideRight
@@ -401,6 +402,7 @@ Item {
                                 Text {
                                     Layout.fillWidth: true
                                     text: sourceRow.modelData.description
+                                    textFormat: Text.PlainText
                                     color: root.textColor
                                     font.pixelSize: 11
                                     elide: Text.ElideRight
@@ -530,6 +532,7 @@ Item {
                                 Text {
                                     Layout.fillWidth: true
                                     text: streamRow.modelData.name
+                                    textFormat: Text.PlainText
                                     color: root.textColor
                                     font.pixelSize: 11
                                     font.bold: true
@@ -703,6 +706,7 @@ Item {
                             Text {
                                 Layout.fillWidth: true
                                 text: btConnectedRow.modelData.name
+                                textFormat: Text.PlainText
                                 color: root.textColor
                                 font.pixelSize: 11
                                 font.bold: true
@@ -785,6 +789,7 @@ Item {
                             Text {
                                 Layout.fillWidth: true
                                 text: btAvailableRow.modelData.name
+                                textFormat: Text.PlainText
                                 color: root.textColor
                                 font.pixelSize: 11
                                 elide: Text.ElideRight
@@ -960,6 +965,7 @@ Item {
                             text: root.network.ssid
                                   + (root.network.interfaceName !== ""
                                      ? " (" + root.network.interfaceName + ")" : "")
+                            textFormat: Text.PlainText
                             color: root.textColor
                             font.pixelSize: 11
                             font.bold: true
@@ -1047,6 +1053,7 @@ Item {
                         Text {
                             Layout.fillWidth: true
                             text: networkRow.modelData.ssid
+                            textFormat: Text.PlainText
                             color: root.textColor
                             font.pixelSize: 11
                             elide: Text.ElideRight
@@ -1318,6 +1325,7 @@ Item {
                     Text {
                         Layout.fillWidth: true
                         text: btBatteryRow.modelData.name
+                        textFormat: Text.PlainText
                         color: root.tint(0.8)
                         font.pixelSize: 10
                         elide: Text.ElideRight
@@ -1402,6 +1410,7 @@ Item {
                         Text {
                             Layout.fillWidth: true
                             text: inhibitorRow.modelData.reason
+                            textFormat: Text.PlainText
                             color: root.tint(0.82)
                             font.pixelSize: 10
                             elide: Text.ElideRight
@@ -1409,6 +1418,7 @@ Item {
                         Text {
                             Layout.fillWidth: true
                             text: inhibitorRow.modelData.who
+                            textFormat: Text.PlainText
                             color: root.tint(0.45)
                             font.pixelSize: 8
                             elide: Text.ElideRight
@@ -1522,6 +1532,7 @@ Item {
                                 visible: statusTile.modelData.iconData !== ""
                                 source: statusTile.modelData.iconData
                                 fillMode: Image.PreserveAspectFit
+                                asynchronous: true
                                 smooth: true
                             }
 
@@ -1537,6 +1548,7 @@ Item {
                             Text {
                                 Layout.fillWidth: true
                                 text: statusTile.modelData.title
+                                textFormat: Text.PlainText
                                 color: root.tint(0.85)
                                 font.pixelSize: 9
                                 horizontalAlignment: Text.AlignHCenter

@@ -20,10 +20,27 @@ class IslandConfig : public QObject
     Q_PROPERTY(qreal opacity READ opacity WRITE setOpacity NOTIFY appearanceChanged)
     Q_PROPERTY(bool darkOutline READ darkOutline WRITE setDarkOutline NOTIFY appearanceChanged)
     Q_PROPERTY(bool hoverToOpen READ hoverToOpen WRITE setHoverToOpen NOTIFY hoverToOpenChanged)
-    Q_PROPERTY(bool reserveSpace READ reserveSpace CONSTANT)
+    Q_PROPERTY(bool reserveSpace READ reserveSpace NOTIFY reserveSpaceChanged)
     Q_PROPERTY(int topGap READ topGap WRITE setTopGap NOTIFY topGapChanged)
     Q_PROPERTY(bool hasTopPanel READ hasTopPanel NOTIFY hasTopPanelChanged)
     Q_PROPERTY(bool alignTopPanel READ alignTopPanel WRITE setAlignTopPanel NOTIFY alignTopPanelChanged)
+
+    // Phase 1 theme, typography, clock, behavior, and performance settings
+    Q_PROPERTY(double uiScale READ uiScale WRITE setUiScale NOTIFY uiScaleChanged)
+    Q_PROPERTY(double fontScale READ fontScale WRITE setFontScale NOTIFY fontScaleChanged)
+    Q_PROPERTY(QString fontFamily READ fontFamily WRITE setFontFamily NOTIFY fontFamilyChanged)
+    Q_PROPERTY(int clock24Hour READ clock24Hour WRITE setClock24Hour NOTIFY clock24HourChanged)
+    Q_PROPERTY(bool clockShowSeconds READ clockShowSeconds WRITE setClockShowSeconds NOTIFY clockShowSecondsChanged)
+    Q_PROPERTY(QString datePattern READ datePattern WRITE setDatePattern NOTIFY datePatternChanged)
+    Q_PROPERTY(QString themeId READ themeId WRITE setThemeId NOTIFY themeIdChanged)
+    Q_PROPERTY(QString shapeStyle READ shapeStyle WRITE setShapeStyle NOTIFY shapeStyleChanged)
+    Q_PROPERTY(bool pinnedOpen READ pinnedOpen WRITE setPinnedOpen NOTIFY pinnedOpenChanged)
+    Q_PROPERTY(bool blurEnabled READ blurEnabled WRITE setBlurEnabled NOTIFY blurEnabledChanged)
+    Q_PROPERTY(QString animationStyle READ animationStyle WRITE setAnimationStyle NOTIFY animationStyleChanged)
+    Q_PROPERTY(double animationSpeed READ animationSpeed WRITE setAnimationSpeed NOTIFY animationSpeedChanged)
+    Q_PROPERTY(int targetFps READ targetFps WRITE setTargetFps NOTIFY targetFpsChanged)
+    Q_PROPERTY(bool allowNotificationServerFallback READ allowNotificationServerFallback
+               WRITE setAllowNotificationServerFallback NOTIFY allowNotificationServerFallbackChanged)
 
     // Section 3 Live Activities toggles
     Q_PROPERTY(bool hudEnabled READ hudEnabled WRITE setHudEnabled NOTIFY activitiesChanged)
@@ -54,6 +71,21 @@ public:
     bool hasTopPanel() const { return m_hasTopPanel; }
     bool alignTopPanel() const { return m_alignTopPanel; }
 
+    double uiScale() const { return m_uiScale; }
+    double fontScale() const { return m_fontScale; }
+    QString fontFamily() const { return m_fontFamily; }
+    int clock24Hour() const { return m_clock24Hour; }
+    bool clockShowSeconds() const { return m_clockShowSeconds; }
+    QString datePattern() const { return m_datePattern; }
+    QString themeId() const { return m_themeId; }
+    QString shapeStyle() const { return m_shapeStyle; }
+    bool pinnedOpen() const { return m_pinnedOpen; }
+    bool blurEnabled() const { return m_blurEnabled; }
+    QString animationStyle() const { return m_animationStyle; }
+    double animationSpeed() const { return m_animationSpeed; }
+    int targetFps() const { return m_targetFps; }
+    bool allowNotificationServerFallback() const { return m_allowNotificationServerFallback; }
+
     bool hudEnabled() const { return m_hudEnabled; }
     bool timerEnabled() const { return m_timerEnabled; }
     bool systemAlertsEnabled() const { return m_systemAlertsEnabled; }
@@ -72,6 +104,20 @@ public:
     void setHoverToOpen(bool enabled);
     void setTopGap(int gap);
     void setAlignTopPanel(bool align);
+    void setUiScale(double scale);
+    void setFontScale(double scale);
+    void setFontFamily(const QString &family);
+    void setClock24Hour(int mode);
+    void setClockShowSeconds(bool show);
+    void setDatePattern(const QString &pattern);
+    void setThemeId(const QString &id);
+    void setShapeStyle(const QString &style);
+    void setPinnedOpen(bool pinned);
+    void setBlurEnabled(bool enabled);
+    void setAnimationStyle(const QString &style);
+    void setAnimationSpeed(double speed);
+    void setTargetFps(int fps);
+    void setAllowNotificationServerFallback(bool allow);
     void setHudEnabled(bool enabled);
     void setTimerEnabled(bool enabled);
     void setSystemAlertsEnabled(bool enabled);
@@ -89,9 +135,24 @@ public:
 Q_SIGNALS:
     void appearanceChanged();
     void hoverToOpenChanged();
+    void reserveSpaceChanged();
     void topGapChanged();
     void hasTopPanelChanged();
     void alignTopPanelChanged();
+    void uiScaleChanged();
+    void fontScaleChanged();
+    void fontFamilyChanged();
+    void clock24HourChanged();
+    void clockShowSecondsChanged();
+    void datePatternChanged();
+    void themeIdChanged();
+    void shapeStyleChanged();
+    void pinnedOpenChanged();
+    void blurEnabledChanged();
+    void animationStyleChanged();
+    void animationSpeedChanged();
+    void targetFpsChanged();
+    void allowNotificationServerFallbackChanged();
     void activitiesChanged();
     void trayDirectionChanged();
     void notificationsConfigChanged();
@@ -113,8 +174,23 @@ private:
     bool m_reserveSpace = true;
     int m_topGap = 26;
     bool m_hasTopPanel = false;
-    bool m_alignTopPanel = true;
+    bool m_alignTopPanel = false;
     bool m_hasCustomTopGap = false;
+
+    double m_uiScale = 1.0;
+    double m_fontScale = 1.0;
+    QString m_fontFamily;
+    int m_clock24Hour = -1;
+    bool m_clockShowSeconds = false;
+    QString m_datePattern;
+    QString m_themeId = QStringLiteral("obsidian");
+    QString m_shapeStyle = QStringLiteral("pill");
+    bool m_pinnedOpen = false;
+    bool m_blurEnabled = false;
+    QString m_animationStyle = QStringLiteral("default");
+    double m_animationSpeed = 1.0;
+    int m_targetFps = 0;
+    bool m_allowNotificationServerFallback = false;
 
     bool m_hudEnabled = true;
     bool m_timerEnabled = true;

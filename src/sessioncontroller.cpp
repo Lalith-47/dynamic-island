@@ -1,12 +1,9 @@
 #include "sessioncontroller.h"
 
 #include <QDBusConnection>
-#include <QDBusConnectionInterface>
-#include <QDBusInterface>
 #include <QDBusMessage>
 #include <QDBusPendingCall>
 #include <QDBusPendingCallWatcher>
-#include <QDBusReply>
 #include <QProcess>
 
 SessionController::SessionController(QObject *parent)
@@ -32,19 +29,6 @@ void SessionController::logout()
 void SessionController::invokeSessionAction(const QString &promptMethod, const QString &fallbackMethod)
 {
     auto bus = QDBusConnection::sessionBus();
-
-    // ksmserver-logout-greeter refuses to open if a stale idle plasma-shutdown
-    // process is already holding org.kde.Shutdown while no shutdown is active.
-    if (bus.interface()->isServiceRegistered(QStringLiteral("org.kde.Shutdown"))) {
-        QDBusInterface ksm(QStringLiteral("org.kde.ksmserver"),
-                           QStringLiteral("/KSMServer"),
-                           QStringLiteral("org.kde.KSMServerInterface"),
-                           bus);
-        const QDBusReply<bool> shuttingDown = ksm.call(QStringLiteral("isShuttingDown"));
-        if (shuttingDown.isValid() && !shuttingDown.value()) {
-            QProcess::execute(QStringLiteral("pkill"), {QStringLiteral("-x"), QStringLiteral("plasma-shutdown")});
-        }
-    }
 
     QDBusMessage msg = QDBusMessage::createMethodCall(
         QStringLiteral("org.kde.LogoutPrompt"),

@@ -6,5 +6,5 @@ Exec=@ISLAND_EXEC@
 Icon=preferences-desktop
 Terminal=false
 Categories=Utility;
-X-KDE-Wayland-Interfaces=org_kde_plasma_shell
+X-KDE-Wayland-Interfaces=zwlr_layer_shell_v1
 NoDisplay=false

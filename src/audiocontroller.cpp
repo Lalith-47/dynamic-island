@@ -10,6 +10,7 @@
 
 #include <algorithm>
 #include <functional>
+#include <memory>
 
 namespace {
 
@@ -20,11 +21,25 @@ void runProcess(QObject *owner, const QString &program, const QStringList &argum
     QProcessEnvironment environment = QProcessEnvironment::systemEnvironment();
     environment.insert(QStringLiteral("LC_ALL"), QStringLiteral("C"));
     process->setProcessEnvironment(environment);
+    auto done = std::make_shared<bool>(false);
     QObject::connect(process, &QProcess::finished, owner,
-                     [process, callback](int exitCode, QProcess::ExitStatus status) {
+                     [process, callback, done](int exitCode, QProcess::ExitStatus status) {
+                         if (*done) {
+                             return;
+                         }
+                         *done = true;
                          const QString output = QString::fromUtf8(process->readAllStandardOutput());
                          process->deleteLater();
                          callback(status == QProcess::NormalExit ? exitCode : -1, output);
+                     });
+    QObject::connect(process, &QProcess::errorOccurred, owner,
+                     [process, callback, done](QProcess::ProcessError) {
+                         if (*done) {
+                             return;
+                         }
+                         *done = true;
+                         process->deleteLater();
+                         callback(-1, QString());
                      });
     process->start(program, arguments);
 }
@@ -228,20 +243,23 @@ void AudioController::setDefaultSource(const QString &name)
 
 void AudioController::setSinkVolume(int index, int percent)
 {
+    const int maxVol = m_raiseMaxVolume ? 150 : 100;
     applyCommand({QStringLiteral("set-sink-volume"), QString::number(index),
-                  QStringLiteral("%1%").arg(qBound(0, percent, 150))});
+                  QStringLiteral("%1%").arg(qBound(0, percent, maxVol))});
 }
 
 void AudioController::setSourceVolume(int index, int percent)
 {
+    const int maxVol = m_raiseMaxVolume ? 150 : 100;
     applyCommand({QStringLiteral("set-source-volume"), QString::number(index),
-                  QStringLiteral("%1%").arg(qBound(0, percent, 150))});
+                  QStringLiteral("%1%").arg(qBound(0, percent, maxVol))});
 }
 
 void AudioController::setStreamVolume(int index, int percent)
 {
+    const int maxVol = m_raiseMaxVolume ? 150 : 100;
     applyCommand({QStringLiteral("set-sink-input-volume"), QString::number(index),
-                  QStringLiteral("%1%").arg(qBound(0, percent, 150))});
+                  QStringLiteral("%1%").arg(qBound(0, percent, maxVol))});
 }
 
 void AudioController::toggleSinkMute(int index)

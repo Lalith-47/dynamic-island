@@ -9,8 +9,8 @@ usage() {
     cat <<EOF
 Usage: $(basename "$0") [options]
 
-Stops and removes Dynamic Island, its desktop/autostart entries, and its
-KWin capture-guard script.
+Stops and removes Dynamic Island, its desktop/autostart entries, its
+systemd user unit, and temporary KWin helper scripts.
 
 Options:
   --prefix PATH    Install prefix used during install (default: \$HOME/.local)
@@ -47,25 +47,19 @@ log() {
 
 log "Stopping any running Dynamic Island instance"
 if command -v systemctl >/dev/null 2>&1; then
+    systemctl --user disable --now dynamic-island.service 2>/dev/null || true
     systemctl --user stop dynamic-island-live 2>/dev/null || true
-    systemctl --user reset-failed dynamic-island-live 2>/dev/null || true
+    systemctl --user reset-failed dynamic-island.service dynamic-island-live 2>/dev/null || true
 fi
 pkill -x dynamic-island 2>/dev/null || true
 
 if command -v gdbus >/dev/null 2>&1; then
-    # Restore top Plasma panels back to normal if Dynamic Island aligned them.
-    gdbus call --session --dest org.kde.plasmashell --object-path /PlasmaShell \
-        --method org.kde.PlasmaShell.evaluateScript \
-        "var ps = panels(); for (var i = 0; i < ps.length; i++) { if (ps[i].location === 'top' && ps[i].hiding === 'dodgewindows') { ps[i].hiding = 'none'; } }" \
-        >/dev/null 2>&1 || true
-
     gdbus call --session --dest org.kde.KWin --object-path /Scripting \
         --method org.kde.kwin.Scripting.unloadScript dynamic-island-capture-guard \
         >/dev/null 2>&1 || true
 fi
 
 if command -v kwriteconfig6 >/dev/null 2>&1; then
-    log "Disabling KWin capture-guard plugin entry"
     kwriteconfig6 --file kwinrc --group Plugins \
         --key dynamic-island-capture-guardEnabled --delete --notify 2>/dev/null || true
 fi
@@ -83,11 +77,16 @@ fi
 rm -f \
     "${PREFIX}/bin/dynamic-island" \
     "${PREFIX}/share/applications/dynamic-island.desktop" \
+    "${PREFIX}/share/systemd/user/dynamic-island.service" \
+    "${PREFIX}/lib/systemd/user/dynamic-island.service" \
     "${AUTOSTART_FILE}" \
-    "/tmp/dynamic-island-exclude.js" \
-    "/tmp/dynamic-island-focus.js"
+    /tmp/dynamic-island-*.js
 
 rm -rf "${PREFIX}/share/kwin/scripts/dynamic-island-capture-guard"
+
+if command -v systemctl >/dev/null 2>&1; then
+    systemctl --user daemon-reload 2>/dev/null || true
+fi
 
 RC_FILE="${CONFIG_DIR}/dynamicislandrc"
 if [[ $PURGE_CONFIG -eq 1 ]]; then
@@ -97,4 +96,10 @@ elif [[ -f "$RC_FILE" ]]; then
     log "Kept configuration at ${RC_FILE} (pass --purge-config to remove it)"
 fi
 
+if [[ -e /etc/polkit-1/rules.d/50-dynamic-island-wifi-scan.rules ]]; then
+    log "Optional polkit rule is still installed. To remove it manually, run:"
+    echo "  sudo rm -f /etc/polkit-1/rules.d/50-dynamic-island-wifi-scan.rules"
+fi
+
+log "Note: Plasma panel hiding settings were left untouched to preserve your manual preferences."
 log "Dynamic Island uninstalled."

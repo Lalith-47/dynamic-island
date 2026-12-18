@@ -1,10 +1,7 @@
 #include "jobprogresscontroller.h"
+#include "kwinfocushelper.h"
 
 #include <QDBusConnection>
-#include <QDBusInterface>
-#include <QDBusReply>
-#include <QFile>
-#include <QStandardPaths>
 #include <QtGlobal>
 
 JobProgressController::JobProgressController(QObject *parent)
@@ -21,8 +18,6 @@ JobProgressController::JobProgressController(QObject *parent)
 void JobProgressController::onLauncherUpdate(const QString &application,
                                              const QVariantMap &properties)
 {
-    Q_UNUSED(application);
-
     const bool visible = properties.value(QStringLiteral("progress-visible"), false).toBool();
     const QString proxy = properties.value(QStringLiteral("proxied-for")).toString();
     const bool active = visible && (proxy.isEmpty() || proxy == QLatin1String("kuiserver"));
@@ -53,46 +48,8 @@ void JobProgressController::onLauncherUpdate(const QString &application,
 
 void JobProgressController::focusFileManager()
 {
-    QString key = m_applicationKey.isEmpty()
+    const QString key = m_applicationKey.isEmpty()
         ? QStringLiteral("dolphin")
         : m_applicationKey;
-    key.remove(QLatin1Char('"')).remove(QLatin1Char('\\'));
-
-    const QString path = QStandardPaths::writableLocation(QStandardPaths::TempLocation)
-        + QStringLiteral("/dynamic-island-focus-files.js");
-    QFile file(path);
-    if (!file.open(QIODevice::WriteOnly | QIODevice::Truncate)) {
-        return;
-    }
-    const QString js = QStringLiteral(
-        "var key = \"%1\";"
-        "var list = workspace.windowList();"
-        "for (var i = 0; i < list.length; i++) {"
-        "  var w = list[i];"
-        "  var df = (w.desktopFileName || '').toLowerCase();"
-        "  var rc = (w.resourceClass || '').toLowerCase();"
-        "  var cap = (w.caption || '').toLowerCase();"
-        "  if (df.indexOf(key) !== -1 || rc.indexOf(key) !== -1 || cap.indexOf(key) !== -1) {"
-        "    if (w.minimized) w.minimized = false;"
-        "    workspace.activeWindow = w;"
-        "    break;"
-        "  }"
-        "}")
-        .arg(key);
-    file.write(js.toUtf8());
-    file.close();
-
-    const QString scriptName = QStringLiteral("dynamic-island-focus-files");
-    QDBusInterface scripting(QStringLiteral("org.kde.KWin"),
-                             QStringLiteral("/Scripting"),
-                             QStringLiteral("org.kde.kwin.Scripting"));
-    scripting.call(QStringLiteral("unloadScript"), scriptName);
-    const QDBusReply<int> id = scripting.call(QStringLiteral("loadScript"), path, scriptName);
-    if (!id.isValid() || id.value() < 0) {
-        return;
-    }
-    QDBusInterface script(QStringLiteral("org.kde.KWin"),
-                          QStringLiteral("/Scripting/Script%1").arg(id.value()),
-                          QStringLiteral("org.kde.kwin.Script"));
-    script.call(QStringLiteral("run"));
+    KWinFocusHelper::focusWindowByKey(key, QStringLiteral("dynamic-island-focus-files"), true);
 }

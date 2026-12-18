@@ -85,8 +85,8 @@ Item {
                 anchors.fill: parent
                 source: root.artUrl
                 fillMode: Image.PreserveAspectCrop
-                asynchronous: false
-                cache: false
+                asynchronous: true
+                cache: true
                 visible: false
                 onStatusChanged: artCanvas.requestPaint()
             }
@@ -143,10 +143,10 @@ Item {
 
             Timer {
                 interval: 40
-                running: root.visible && normalLayer.visible
+                running: root.playing && root.visible && normalLayer.visible
                 repeat: true
                 onTriggered: {
-                    artFrame.angle = (artFrame.angle + (root.playing ? 1.6 : 0.55)) % 360;
+                    artFrame.angle = (artFrame.angle + 1.6) % 360;
                     artCanvas.requestPaint();
                 }
             }
@@ -163,11 +163,36 @@ Item {
 
             function updateTime() {
                 const now = new Date();
-                timeText = Qt.formatTime(now, "h:mm AP");
-                dateText = Qt.formatDate(now, "ddd, MMM d");
+                timeText = Theme.formatTime(now);
+                dateText = Theme.formatDate(now);
             }
 
             Component.onCompleted: updateTime()
+
+            Connections {
+                target: Theme
+                function onClock24HourChanged() { clockRow.updateTime(); }
+                function onClockShowSecondsChanged() { clockRow.updateTime(); }
+                function onDatePatternChanged() { clockRow.updateTime(); }
+            }
+
+            Connections {
+                target: root
+                function onVisibleChanged() {
+                    if (root.visible && normalLayer.visible) {
+                        clockRow.updateTime();
+                    }
+                }
+            }
+
+            Connections {
+                target: normalLayer
+                function onVisibleChanged() {
+                    if (root.visible && normalLayer.visible) {
+                        clockRow.updateTime();
+                    }
+                }
+            }
 
             Rectangle {
                 visible: root.timerActive
@@ -192,6 +217,7 @@ Item {
                 font.bold: true
                 font.family: root.timerActive ? "monospace" : ""
                 text: root.timerActive ? root.timerText : clockRow.timeText
+                textFormat: Text.PlainText
             }
 
             Rectangle {
@@ -208,12 +234,13 @@ Item {
                 font.pixelSize: 11
                 font.weight: Font.Medium
                 text: root.timerActive ? clockRow.timeText : clockRow.dateText
+                textFormat: Text.PlainText
             }
         }
 
         Timer {
             interval: 1000
-            running: true
+            running: root.visible && normalLayer.visible
             repeat: true
             onTriggered: clockRow.updateTime()
         }
@@ -305,6 +332,7 @@ Item {
         Text {
             Layout.fillWidth: true
             text: root.alertText
+            textFormat: Text.PlainText
             color: root.textColor
             font.pixelSize: 11
             font.bold: true

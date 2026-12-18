@@ -1,16 +1,19 @@
 cmake_minimum_required(VERSION 3.20)
 
-project(dynamic-island LANGUAGES CXX)
+project(dynamic-island VERSION 0.2.0 LANGUAGES CXX)
 
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_AUTOMOC ON)
+
+option(BUILD_TESTING "Build unit and QML smoke tests" ON)
 
 find_package(ECM REQUIRED NO_MODULE)
 list(APPEND CMAKE_MODULE_PATH ${ECM_MODULE_PATH})
 
 find_package(Qt6 6.5 REQUIRED COMPONENTS Core Gui Qml Quick DBus)
 find_package(KF6Config REQUIRED)
+find_package(KF6WindowSystem REQUIRED)
 find_package(LayerShellQt REQUIRED)
 
 if(CMAKE_INSTALL_PREFIX_INITIALIZED_TO_DEFAULT)
@@ -23,10 +26,14 @@ add_executable(dynamic-island
     src/audiomonitor.cpp
     src/bluetoothcontroller.cpp
     src/brightnessmonitor.cpp
+    src/compatcheck.h
+    src/compatcheck.cpp
     src/fullscreencontroller.cpp
     src/islandconfig.cpp
     src/islandscreen.cpp
     src/jobprogresscontroller.cpp
+    src/kwinfocushelper.h
+    src/kwinfocushelper.cpp
     src/mpriscontroller.cpp
     src/networkcontroller.cpp
     src/notificationcontroller.cpp
@@ -40,6 +47,10 @@ add_executable(dynamic-island
 
 target_include_directories(dynamic-island PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/src)
 
+if(CMAKE_CXX_COMPILER_ID MATCHES "GNU|Clang")
+    target_compile_options(dynamic-island PRIVATE -Wall -Wextra -Wpedantic)
+endif()
+
 target_link_libraries(dynamic-island PRIVATE
     Qt6::Core
     Qt6::Gui
@@ -47,12 +58,15 @@ target_link_libraries(dynamic-island PRIVATE
     Qt6::Quick
     Qt6::DBus
     KF6::ConfigCore
+    KF6::WindowSystem
     LayerShellQt::Interface
 )
 
 qt_add_resources(dynamic-island "qml"
     PREFIX "/"
     FILES
+        qml/qmldir
+        qml/Theme.qml
         qml/Island.qml
         qml/WaterdropShape.qml
         qml/CollapsedPill.qml
@@ -70,6 +84,11 @@ qt_add_resources(dynamic-island "qml"
         qml/TextButton.qml
 )
 
+if(BUILD_TESTING)
+    enable_testing()
+    add_subdirectory(tests)
+endif()
+
 install(TARGETS dynamic-island DESTINATION bin)
 
 # The launchers are generated so they point at wherever the binary was
@@ -82,12 +101,29 @@ configure_file(packaging/dynamic-island.desktop.autostart.in
 
 install(FILES "${CMAKE_CURRENT_BINARY_DIR}/dynamic-island.desktop"
         DESTINATION share/applications)
-if(DEFINED ENV{XDG_CONFIG_HOME} AND NOT "$ENV{XDG_CONFIG_HOME}" STREQUAL "")
-    set(ISLAND_AUTOSTART_DIR "$ENV{XDG_CONFIG_HOME}/autostart")
+
+# Respect CMAKE_INSTALL_PREFIX for staged or system-wide installs (e.g.
+# PKGBUILD / DESTDIR). Only use the user's ~/.config/autostart when installing
+# directly into ~/.local.
+if(CMAKE_INSTALL_PREFIX STREQUAL "$ENV{HOME}/.local")
+    if(DEFINED ENV{XDG_CONFIG_HOME} AND NOT "$ENV{XDG_CONFIG_HOME}" STREQUAL "")
+        set(ISLAND_AUTOSTART_DIR "$ENV{XDG_CONFIG_HOME}/autostart")
+    else()
+        set(ISLAND_AUTOSTART_DIR "$ENV{HOME}/.config/autostart")
+    endif()
+    set(ISLAND_SYSTEMD_USER_DIR "share/systemd/user")
 else()
-    set(ISLAND_AUTOSTART_DIR "$ENV{HOME}/.config/autostart")
+    if(CMAKE_INSTALL_PREFIX STREQUAL "/usr")
+        set(ISLAND_AUTOSTART_DIR "/etc/xdg/autostart")
+    else()
+        set(ISLAND_AUTOSTART_DIR "${CMAKE_INSTALL_PREFIX}/etc/xdg/autostart")
+    endif()
+    set(ISLAND_SYSTEMD_USER_DIR "lib/systemd/user")
 endif()
 
 install(FILES "${CMAKE_CURRENT_BINARY_DIR}/dynamic-island.autostart.desktop"
         DESTINATION "${ISLAND_AUTOSTART_DIR}"
         RENAME dynamic-island.desktop)
+
+install(FILES packaging/dynamic-island.service
+        DESTINATION "${ISLAND_SYSTEMD_USER_DIR}")

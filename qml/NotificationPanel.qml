@@ -198,6 +198,7 @@ Item {
                                 visible: card.modelData.iconData !== ""
                                 source: card.modelData.iconData
                                 fillMode: Image.PreserveAspectFit
+                                asynchronous: true
                                 smooth: true
                             }
 
@@ -221,6 +222,7 @@ Item {
 
                                 Text {
                                     text: card.modelData.appName
+                                    textFormat: Text.PlainText
                                     color: card.modelData.unread ? root.accentColor : root.tint(0.65)
                                     font.pixelSize: 10
                                     font.bold: true
@@ -257,6 +259,7 @@ Item {
                             Text {
                                 Layout.fillWidth: true
                                 text: card.modelData.summary
+                                textFormat: Text.PlainText
                                 color: root.textColor
                                 font.pixelSize: 11
                                 font.bold: true
@@ -267,6 +270,7 @@ Item {
                                 Layout.fillWidth: true
                                 visible: card.modelData.body !== ""
                                 text: card.modelData.body
+                                textFormat: Text.PlainText
                                 color: root.tint(0.78)
                                 font.pixelSize: 10
                                 wrapMode: Text.WordWrap

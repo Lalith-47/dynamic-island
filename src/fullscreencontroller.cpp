@@ -1,12 +1,9 @@
 #include "fullscreencontroller.h"
+#include "kwinfocushelper.h"
 
 #include <QDBusConnection>
-#include <QDBusInterface>
 #include <QDBusMessage>
-#include <QDBusReply>
 #include <QDBusVirtualObject>
-#include <QFile>
-#include <QStandardPaths>
 #include <QTimer>
 
 namespace {
@@ -67,10 +64,8 @@ FullscreenController::FullscreenController(QObject *parent)
 
 FullscreenController::~FullscreenController()
 {
-    QDBusInterface scripting(QStringLiteral("org.kde.KWin"),
-                             QStringLiteral("/Scripting"),
-                             QStringLiteral("org.kde.kwin.Scripting"));
-    scripting.call(QStringLiteral("unloadScript"), kScriptName);
+    KWinFocusHelper::unloadScript(kScriptName, m_scriptPath);
+    m_scriptPath.clear();
 
     auto bus = QDBusConnection::sessionBus();
     bus.unregisterObject(kPath);
@@ -88,24 +83,30 @@ void FullscreenController::setActive(bool active)
 
 void FullscreenController::installWatcher()
 {
-    const QString path = QStandardPaths::writableLocation(QStandardPaths::TempLocation)
-        + QStringLiteral("/dynamic-island-fullscreen.js");
-    QFile file(path);
-    if (!file.open(QIODevice::WriteOnly | QIODevice::Truncate)) {
-        return;
-    }
-    file.write(R"JS(
+    static const QByteArray kWatcherJs = R"JS(
 function reportFullscreen() {
     var w = workspace.activeWindow;
     callDBus("org.kde.DynamicIsland", "/Fullscreen", "org.kde.DynamicIsland.Fullscreen",
              "setActive", !!(w && w.fullScreen));
 }
 var watched = {};
+function windowKey(w) {
+    return String(w.internalId || w.windowId || w);
+}
+function unwatchWindow(w) {
+    if (!w) {
+        return;
+    }
+    var id = windowKey(w);
+    if (watched[id]) {
+        delete watched[id];
+    }
+}
 function watchWindow(w) {
     if (!w) {
         return;
     }
-    var id = String(w.internalId || w.windowId || w);
+    var id = windowKey(w);
     if (watched[id]) {
         return;
     }
@@ -115,29 +116,30 @@ function watchWindow(w) {
             reportFullscreen();
         }
     });
+    if (w.closed && typeof w.closed.connect === "function") {
+        w.closed.connect(function() {
+            unwatchWindow(w);
+        });
+    }
 }
 workspace.windowActivated.connect(function() {
     watchWindow(workspace.activeWindow);
     reportFullscreen();
 });
 workspace.windowAdded.connect(watchWindow);
+if (workspace.windowRemoved && typeof workspace.windowRemoved.connect === "function") {
+    workspace.windowRemoved.connect(unwatchWindow);
+}
 var windows = workspace.windowList();
 for (var i = 0; i < windows.length; i++) {
     watchWindow(windows[i]);
 }
 reportFullscreen();
-)JS");
-    file.close();
+)JS";
 
-    QDBusInterface scripting(QStringLiteral("org.kde.KWin"),
-                             QStringLiteral("/Scripting"),
-                             QStringLiteral("org.kde.kwin.Scripting"));
-    const QDBusReply<int> id = scripting.call(QStringLiteral("loadScript"), path, kScriptName);
-    if (!id.isValid() || id.value() < 0) {
-        return;
+    if (!m_scriptPath.isEmpty()) {
+        KWinFocusHelper::unloadScript(kScriptName, m_scriptPath);
+        m_scriptPath.clear();
     }
-    QDBusInterface script(QStringLiteral("org.kde.KWin"),
-                          QStringLiteral("/Scripting/Script%1").arg(id.value()),
-                          QStringLiteral("org.kde.kwin.Script"));
-    script.call(QStringLiteral("run"));
+    KWinFocusHelper::writeAndRunScript(kScriptName, kWatcherJs, &m_scriptPath);
 }

@@ -111,8 +111,8 @@ Item {
                 anchors.fill: parent
                 source: root.player.artUrl
                 fillMode: Image.PreserveAspectCrop
-                asynchronous: false
-                cache: false
+                asynchronous: true
+                cache: true
                 visible: false
                 onStatusChanged: coverCanvas.requestPaint()
             }
@@ -183,10 +183,10 @@ Item {
 
             Timer {
                 interval: 40
-                running: root.visible && mediaView.visible
+                running: root.player.playing && root.visible && mediaView.visible
                 repeat: true
                 onTriggered: {
-                    artFrame.angle = (artFrame.angle + (root.player.playing ? 1.6 : 0.55)) % 360;
+                    artFrame.angle = (artFrame.angle + 1.6) % 360;
                     coverCanvas.requestPaint();
                 }
             }
@@ -216,6 +216,7 @@ Item {
                         id: titleText
                         x: 0
                         text: root.player.title !== "" ? root.player.title : qsTr("No media playing")
+                        textFormat: Text.PlainText
                         color: root.textColor
                         font.pixelSize: 13
                         font.bold: true
@@ -299,6 +300,7 @@ Item {
                     Layout.fillWidth: true
                     text: root.player.artist !== "" ? root.player.artist
                           : (root.player.hasPlayer ? "" : qsTr("Play something to see it here"))
+                    textFormat: Text.PlainText
                     color: root.accentColor
                     font.pixelSize: 11
                     elide: Text.ElideRight
@@ -321,6 +323,7 @@ Item {
                         id: switcherText
                         anchors.centerIn: parent
                         text: "⇄ " + root.player.activePlayerName
+                        textFormat: Text.PlainText
                         color: root.textColor
                         font.pixelSize: 9
                         font.bold: true

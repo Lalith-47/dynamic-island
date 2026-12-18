@@ -1,4 +1,5 @@
 #include "mpriscontroller.h"
+#include "kwinfocushelper.h"
 
 #include <QByteArray>
 #include <QDBusArgument>
@@ -10,11 +11,9 @@
 #include <QDBusPendingCall>
 #include <QDBusPendingCallWatcher>
 #include <QDBusReply>
-#include <QDateTime>
 #include <QFile>
 #include <QImage>
 #include <QImageReader>
-#include <QStandardPaths>
 #include <QTimer>
 #include <QUrl>
 #include <QVariantMap>
@@ -45,7 +44,7 @@ MprisController::MprisController(QObject *parent)
     connect(m_interpTimer, &QTimer::timeout, this, &MprisController::tickInterpolation);
 
     refresh();
-    m_timer->start();
+    updateInterpolationTimer();
 }
 
 MprisController::~MprisController() = default;
@@ -305,42 +304,7 @@ void MprisController::focusActivePlayer()
     if (key.isEmpty()) {
         return;
     }
-    key.remove(QLatin1Char('"')).remove(QLatin1Char('\\'));
-
-    const QString path = QStandardPaths::writableLocation(QStandardPaths::TempLocation)
-        + QStringLiteral("/dynamic-island-focus.js");
-    QFile file(path);
-    if (!file.open(QIODevice::WriteOnly | QIODevice::Truncate)) {
-        return;
-    }
-    const QString js = QStringLiteral(
-        "var key = \"%1\";"
-        "var list = workspace.windowList();"
-        "for (var i = 0; i < list.length; i++) {"
-        "  var w = list[i];"
-        "  var df = (w.desktopFileName || '').toLowerCase();"
-        "  var rc = (w.resourceClass || '').toLowerCase();"
-        "  if (df.indexOf(key) !== -1 || rc.indexOf(key) !== -1) {"
-        "    if (w.minimized) w.minimized = false;"
-        "    workspace.activeWindow = w;"
-        "    break;"
-        "  }"
-        "}\n").arg(key);
-    file.write(js.toUtf8());
-    file.close();
-
-    QDBusInterface scripting(QStringLiteral("org.kde.KWin"),
-                             QStringLiteral("/Scripting"),
-                             QStringLiteral("org.kde.kwin.Scripting"));
-    const QDBusReply<int> id = scripting.call(QStringLiteral("loadScript"), path,
-        QStringLiteral("dynamic-island-focus-%1").arg(QDateTime::currentMSecsSinceEpoch()));
-    if (!id.isValid()) {
-        return;
-    }
-    QDBusInterface script(QStringLiteral("org.kde.KWin"),
-                          QStringLiteral("/Scripting/Script%1").arg(id.value()),
-                          QStringLiteral("org.kde.kwin.Script"));
-    script.call(QStringLiteral("run"));
+    KWinFocusHelper::focusWindowByKey(key, QStringLiteral("dynamic-island-focus"), false);
 }
 
 void MprisController::syncBasePosition(qint64 posMs)
@@ -355,7 +319,16 @@ void MprisController::syncBasePosition(qint64 posMs)
 
 void MprisController::updateInterpolationTimer()
 {
-    if (m_playing && m_length > 0 && !m_service.isEmpty()) {
+    const bool active = m_playing && !m_service.isEmpty();
+    if (active) {
+        if (!m_timer->isActive()) {
+            m_timer->start();
+        }
+    } else if (m_timer->isActive()) {
+        m_timer->stop();
+    }
+
+    if (active && m_length > 0) {
         if (!m_interpClock.isValid()) {
             m_interpClock.start();
         }
@@ -413,6 +386,7 @@ void MprisController::readAll()
 
     bool canSeekOk = false;
     const QVariant canSeekVal = getProperty(QStringLiteral("CanSeek"), &canSeekOk);
+    m_hasCanSeek = canSeekOk;
     const bool canSeek = canSeekOk ? canSeekVal.toBool() : (m_length > 0);
     if (canSeek != m_canSeek) {
         m_canSeek = canSeek;
@@ -488,6 +462,7 @@ void MprisController::clearMetadata()
     if (!m_artUrl.isEmpty()) { m_artUrl.clear(); changed = true; }
     if (m_length != 0) { m_length = 0; changed = true; }
     if (m_canSeek) { m_canSeek = false; changed = true; }
+    m_hasCanSeek = false;
     m_trackId.clear();
     if (changed) {
         Q_EMIT metadataChanged();
@@ -565,6 +540,22 @@ void MprisController::updateArtAccent(const QString &artUrl)
     }
 }
 
+QString MprisController::sanitizeArtUrl(const QString &rawUrl)
+{
+    const QString trimmed = rawUrl.trimmed();
+    if (trimmed.isEmpty()) {
+        return {};
+    }
+    if (trimmed.startsWith(QLatin1String("data:image/"), Qt::CaseInsensitive)
+        || trimmed.startsWith(QLatin1String("file://"), Qt::CaseInsensitive)
+        || trimmed.startsWith(QLatin1String("qrc://"), Qt::CaseInsensitive)
+        || trimmed.startsWith(QLatin1String("qrc:/"), Qt::CaseInsensitive)) {
+        return trimmed;
+    }
+    // Reject http://, https://, and other remote tracking URLs.
+    return {};
+}
+
 void MprisController::applyMetadata(const QVariantMap &metadata)
 {
     if (isImageMetadata(metadata)) {
@@ -574,7 +565,7 @@ void MprisController::applyMetadata(const QVariantMap &metadata)
 
     const QString title = metadata.value(QStringLiteral("xesam:title")).toString();
     const QString artist = metadata.value(QStringLiteral("xesam:artist")).toStringList().join(QStringLiteral(", "));
-    const QString artUrl = metadata.value(QStringLiteral("mpris:artUrl")).toString();
+    const QString artUrl = sanitizeArtUrl(metadata.value(QStringLiteral("mpris:artUrl")).toString());
     const qint64 length = metadata.value(QStringLiteral("mpris:length")).toLongLong() / 1000;
     const QString trackId = metadata.value(QStringLiteral("mpris:trackid")).value<QDBusObjectPath>().path();
 
@@ -585,8 +576,13 @@ void MprisController::applyMetadata(const QVariantMap &metadata)
     if (m_artUrl != artUrl) { m_artUrl = artUrl; changed = true; artChanged = true; }
     if (m_length != length) { m_length = length; changed = true; }
     if (m_trackId != trackId) { m_trackId = trackId; }
-    const bool nextCanSeek = length > 0;
-    if (!m_canSeek && nextCanSeek) { m_canSeek = true; changed = true; }
+    if (!m_hasCanSeek) {
+        const bool nextCanSeek = length > 0;
+        if (m_canSeek != nextCanSeek) {
+            m_canSeek = nextCanSeek;
+            changed = true;
+        }
+    }
     if (changed) {
         Q_EMIT metadataChanged();
     }
@@ -614,6 +610,14 @@ void MprisController::onPropertiesChanged(const QString &interface, const QVaria
         return;
     }
 
+    if (changed.contains(QStringLiteral("CanSeek"))) {
+        m_hasCanSeek = true;
+        const bool canSeek = unwrapValue(changed.value(QStringLiteral("CanSeek"))).toBool();
+        if (canSeek != m_canSeek) {
+            m_canSeek = canSeek;
+            Q_EMIT metadataChanged();
+        }
+    }
     if (changed.contains(QStringLiteral("Metadata"))) {
         const QVariant metadata = unwrapValue(changed.value(QStringLiteral("Metadata")));
         if (metadata.canConvert<QVariantMap>()) {
@@ -650,6 +654,10 @@ void MprisController::onNameOwnerChanged(const QString &name, const QString &, c
 
 void MprisController::pollPosition()
 {
+    if (m_service.isEmpty() || !m_playing) {
+        m_timer->stop();
+        return;
+    }
     bool ok = false;
     const QVariant position = getProperty(QStringLiteral("Position"), &ok);
     if (!ok) {

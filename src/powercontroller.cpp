@@ -5,6 +5,7 @@
 #include <QDBusInterface>
 #include <QDBusMessage>
 #include <QDBusPendingCall>
+#include <QDBusPendingCallWatcher>
 #include <QDBusReply>
 #include <QDBusVariant>
 #include <QProcess>
@@ -50,16 +51,6 @@ QVariant unwrapVariant(const QVariant &value)
 PowerController::PowerController(QObject *parent)
     : QObject(parent)
 {
-    m_batteryTimer = new QTimer(this);
-    m_batteryTimer->setInterval(10000);
-    connect(m_batteryTimer, &QTimer::timeout, this, &PowerController::readBattery);
-    m_batteryTimer->start();
-
-    m_inhibitorTimer = new QTimer(this);
-    m_inhibitorTimer->setInterval(10000);
-    connect(m_inhibitorTimer, &QTimer::timeout, this, &PowerController::readInhibitions);
-    m_inhibitorTimer->start();
-
     QDBusConnection::systemBus().connect(
         kUPowerService, kDisplayDevicePath,
         QStringLiteral("org.freedesktop.DBus.Properties"),
@@ -102,89 +93,97 @@ void PowerController::readBattery()
         kUPowerService, kDisplayDevicePath,
         QStringLiteral("org.freedesktop.DBus.Properties"), QStringLiteral("GetAll"));
     message << kDeviceInterface;
-    const QDBusMessage reply = QDBusConnection::systemBus().call(message);
-    if (reply.type() != QDBusMessage::ReplyMessage || reply.arguments().isEmpty()) {
-        return;
-    }
-
-    const QVariant argument = unwrapVariant(reply.arguments().at(0));
-    if (argument.userType() != qMetaTypeId<QDBusArgument>()) {
-        return;
-    }
-    QDBusArgument dbusArgument = argument.value<QDBusArgument>();
-    const QVariantMap properties = qdbus_cast<QVariantMap>(dbusArgument);
-
-    m_hasBattery = properties.value(QStringLiteral("IsPresent")).toBool();
-    m_batteryPercent = qRound(properties.value(QStringLiteral("Percentage")).toDouble());
-
-    int health = properties.value(QStringLiteral("Capacity")).toInt();
-    if (health <= 0) {
-        const double full = properties.value(QStringLiteral("EnergyFull")).toDouble();
-        const double design = properties.value(QStringLiteral("EnergyFullDesign")).toDouble();
-        if (design > 0.0) {
-            health = qRound(full / design * 100.0);
+    QDBusPendingCall call = QDBusConnection::systemBus().asyncCall(message);
+    auto *watcher = new QDBusPendingCallWatcher(call, this);
+    connect(watcher, &QDBusPendingCallWatcher::finished, this, [this](QDBusPendingCallWatcher *w) {
+        w->deleteLater();
+        const QDBusMessage reply = w->reply();
+        if (w->isError() || reply.type() != QDBusMessage::ReplyMessage || reply.arguments().isEmpty()) {
+            return;
         }
-    }
-    m_batteryHealth = qBound(0, health, 100);
 
-    const uint endThreshold = properties.value(QStringLiteral("ChargeEndThreshold")).toUInt();
-    if (endThreshold > 0 && endThreshold < 100) {
-        m_chargeHint = QStringLiteral(
-            "Battery is configured to charge up to approximately %1%.")
-                           .arg(endThreshold);
-    } else {
-        m_chargeHint.clear();
-    }
+        const QVariant argument = unwrapVariant(reply.arguments().at(0));
+        if (argument.userType() != qMetaTypeId<QDBusArgument>()) {
+            return;
+        }
+        QDBusArgument dbusArgument = argument.value<QDBusArgument>();
+        const QVariantMap properties = qdbus_cast<QVariantMap>(dbusArgument);
 
-    const uint state = properties.value(QStringLiteral("State")).toUInt();
-    switch (state) {
-    case 1:
-        m_batteryState = QStringLiteral("Charging");
-        m_charging = true;
-        break;
-    case 2:
-        m_batteryState = QStringLiteral("Not charging");
-        m_charging = false;
-        break;
-    case 3:
-        m_batteryState = QStringLiteral("Battery empty");
-        m_charging = false;
-        break;
-    case 4:
-        m_batteryState = QStringLiteral("Fully charged");
-        m_charging = true;
-        break;
-    case 5:
-        m_batteryState = QStringLiteral("Not charging");
-        m_charging = false;
-        break;
-    case 6:
-        m_batteryState = QStringLiteral("Discharging");
-        m_charging = false;
-        break;
-    default:
-        m_batteryState = QStringLiteral("Unknown");
-        m_charging = false;
-        break;
-    }
+        m_hasBattery = properties.value(QStringLiteral("IsPresent")).toBool();
+        m_batteryPercent = qRound(properties.value(QStringLiteral("Percentage")).toDouble());
 
-    if (state == 1) {
-        m_timeRemaining = formatDuration(
-            properties.value(QStringLiteral("TimeToFull")).toLongLong());
-    } else if (state == 2 || state == 6) {
-        m_timeRemaining = formatDuration(
-            properties.value(QStringLiteral("TimeToEmpty")).toLongLong());
-    } else {
-        m_timeRemaining.clear();
-    }
+        int health = properties.value(QStringLiteral("Capacity")).toInt();
+        if (health <= 0) {
+            const double full = properties.value(QStringLiteral("EnergyFull")).toDouble();
+            const double design = properties.value(QStringLiteral("EnergyFullDesign")).toDouble();
+            if (design > 0.0) {
+                health = qRound(full / design * 100.0);
+            }
+        }
+        m_batteryHealth = qBound(0, health, 100);
 
-    m_batteryIcon = properties.value(QStringLiteral("IconName")).toString();
-    if (m_batteryIcon.isEmpty()) {
-        m_batteryIcon = m_charging ? QStringLiteral("battery-good-charging-symbolic")
-                                   : QStringLiteral("battery-good-symbolic");
-    }
+        const uint endThreshold = properties.value(QStringLiteral("ChargeEndThreshold")).toUInt();
+        if (endThreshold > 0 && endThreshold < 100) {
+            m_chargeHint = QStringLiteral(
+                "Battery is configured to charge up to approximately %1%.")
+                               .arg(endThreshold);
+        } else {
+            m_chargeHint.clear();
+        }
 
-    Q_EMIT batteryChanged();
+        // UPower Device.State enum (spec):
+        // 0 Unknown, 1 Charging, 2 Discharging, 3 Empty,
+        // 4 Fully charged, 5 Pending charge, 6 Pending discharge.
+        const uint state = properties.value(QStringLiteral("State")).toUInt();
+        switch (state) {
+        case 1:
+            m_batteryState = QStringLiteral("Charging");
+            m_charging = true;
+            break;
+        case 2:
+            m_batteryState = QStringLiteral("Discharging");
+            m_charging = false;
+            break;
+        case 3:
+            m_batteryState = QStringLiteral("Battery empty");
+            m_charging = false;
+            break;
+        case 4:
+            m_batteryState = QStringLiteral("Fully charged");
+            m_charging = true;
+            break;
+        case 5:
+            m_batteryState = QStringLiteral("Pending charge");
+            m_charging = false;
+            break;
+        case 6:
+            m_batteryState = QStringLiteral("Pending discharge");
+            m_charging = false;
+            break;
+        default:
+            m_batteryState = QStringLiteral("Unknown");
+            m_charging = false;
+            break;
+        }
+
+        if (state == 1) {
+            m_timeRemaining = formatDuration(
+                properties.value(QStringLiteral("TimeToFull")).toLongLong());
+        } else if (state == 2 || state == 6) {
+            m_timeRemaining = formatDuration(
+                properties.value(QStringLiteral("TimeToEmpty")).toLongLong());
+        } else {
+            m_timeRemaining.clear();
+        }
+
+        m_batteryIcon = properties.value(QStringLiteral("IconName")).toString();
+        if (m_batteryIcon.isEmpty()) {
+            m_batteryIcon = m_charging ? QStringLiteral("battery-good-charging-symbolic")
+                                       : QStringLiteral("battery-good-symbolic");
+        }
+
+        Q_EMIT batteryChanged();
+    });
 }
 
 void PowerController::readProfile()
@@ -213,35 +212,40 @@ void PowerController::readInhibitions()
     QDBusMessage message = QDBusMessage::createMethodCall(
         kPowerDevilService, kPolicyAgentPath, kPolicyAgentInterface,
         QStringLiteral("ListInhibitions"));
-    const QDBusMessage reply = QDBusConnection::sessionBus().call(message, QDBus::Block, 800);
-    if (reply.type() != QDBusMessage::ReplyMessage || reply.arguments().isEmpty()) {
-        return;
-    }
-
-    const QVariant argument = unwrapVariant(reply.arguments().at(0));
-    if (argument.userType() != qMetaTypeId<QDBusArgument>()) {
-        return;
-    }
-
-    QDBusArgument dbusArgument = argument.value<QDBusArgument>();
-    QVariantList inhibitors;
-    dbusArgument.beginArray();
-    while (!dbusArgument.atEnd()) {
-        const QStringList pair = qdbus_cast<QStringList>(dbusArgument);
-        if (pair.size() < 2) {
-            continue;
+    QDBusPendingCall call = QDBusConnection::sessionBus().asyncCall(message, 800);
+    auto *watcher = new QDBusPendingCallWatcher(call, this);
+    connect(watcher, &QDBusPendingCallWatcher::finished, this, [this](QDBusPendingCallWatcher *w) {
+        w->deleteLater();
+        const QDBusMessage reply = w->reply();
+        if (w->isError() || reply.type() != QDBusMessage::ReplyMessage || reply.arguments().isEmpty()) {
+            return;
         }
-        QVariantMap entry;
-        entry.insert(QStringLiteral("who"), pair.at(0));
-        entry.insert(QStringLiteral("reason"), pair.at(1));
-        inhibitors.append(entry);
-    }
-    dbusArgument.endArray();
 
-    if (inhibitors != m_inhibitors) {
-        m_inhibitors = inhibitors;
-        Q_EMIT inhibitorsChanged();
-    }
+        const QVariant argument = unwrapVariant(reply.arguments().at(0));
+        if (argument.userType() != qMetaTypeId<QDBusArgument>()) {
+            return;
+        }
+
+        QDBusArgument dbusArgument = argument.value<QDBusArgument>();
+        QVariantList inhibitors;
+        dbusArgument.beginArray();
+        while (!dbusArgument.atEnd()) {
+            const QStringList pair = qdbus_cast<QStringList>(dbusArgument);
+            if (pair.size() < 2) {
+                continue;
+            }
+            QVariantMap entry;
+            entry.insert(QStringLiteral("who"), pair.at(0));
+            entry.insert(QStringLiteral("reason"), pair.at(1));
+            inhibitors.append(entry);
+        }
+        dbusArgument.endArray();
+
+        if (inhibitors != m_inhibitors) {
+            m_inhibitors = inhibitors;
+            Q_EMIT inhibitorsChanged();
+        }
+    });
 }
 
 void PowerController::onUPowerPropertiesChanged(const QString &interface,

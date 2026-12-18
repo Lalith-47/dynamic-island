@@ -69,9 +69,6 @@ private:
     void readProfile();
     void readInhibitions();
 
-    QTimer *m_batteryTimer = nullptr;
-    QTimer *m_inhibitorTimer = nullptr;
-
     bool m_hasBattery = false;
     int m_batteryPercent = 0;
     int m_batteryHealth = 0;

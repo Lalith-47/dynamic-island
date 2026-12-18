@@ -1,0 +1,14 @@
+[Unit]
+Description=Dynamic Island overlay for KDE Plasma 6 (Wayland)
+PartOf=graphical-session.target
+After=graphical-session.target
+ConditionEnvironment=WAYLAND_DISPLAY
+
+[Service]
+Type=simple
+ExecStart=%h/.local/bin/dynamic-island
+Restart=on-failure
+RestartSec=2
+
+[Install]
+WantedBy=graphical-session.target

@@ -21,6 +21,8 @@ class NotificationController : public QObject
     Q_OBJECT
     Q_PROPERTY(bool available READ available NOTIFY availableChanged)
     Q_PROPERTY(bool servingDirect READ servingDirect NOTIFY availableChanged)
+    Q_PROPERTY(bool allowServerFallback READ allowServerFallback WRITE setAllowServerFallback
+               NOTIFY allowServerFallbackChanged)
     Q_PROPERTY(bool dnd READ dnd WRITE setDnd NOTIFY dndChanged)
     Q_PROPERTY(bool popupsDisabled READ popupsDisabled WRITE setPopupsDisabled
                NOTIFY popupsDisabledChanged)
@@ -35,6 +37,7 @@ public:
 
     bool available() const { return m_available; }
     bool servingDirect() const { return m_servingDirect; }
+    bool allowServerFallback() const { return m_allowServerFallback; }
     bool dnd() const { return m_dnd; }
     bool popupsDisabled() const { return m_popupsDisabled; }
     QVariantList items() const;
@@ -42,6 +45,7 @@ public:
     bool hasUnread() const { return m_unreadCount > 0; }
     uint pulseToken() const { return m_pulseToken; }
 
+    void setAllowServerFallback(bool allow);
     void setDnd(bool enabled);
     void setPopupsDisabled(bool disabled);
 
@@ -54,6 +58,7 @@ public:
 
 Q_SIGNALS:
     void availableChanged();
+    void allowServerFallbackChanged();
     void dndChanged();
     void popupsDisabledChanged();
     void itemsChanged();
@@ -99,7 +104,7 @@ private:
 
     bool m_available = false;
     bool m_servingDirect = false;
-    bool m_fallbackAllowed = false;
+    bool m_allowServerFallback = false;
     bool m_dnd = false;
     bool m_popupsDisabled = false;
     uint m_cookie = 0;

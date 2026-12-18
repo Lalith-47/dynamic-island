@@ -9,8 +9,16 @@
 
 #include <algorithm>
 #include <functional>
+#include <memory>
 
 namespace {
+
+bool isValidMacAddress(const QString &address)
+{
+    static const QRegularExpression kMacRegex(
+        QStringLiteral("^([0-9A-Fa-f]{2}:){5}[0-9A-Fa-f]{2}$"));
+    return kMacRegex.match(address).hasMatch();
+}
 
 void runProcess(QObject *owner, const QString &program, const QStringList &arguments,
                 std::function<void(int, const QString &)> callback)
@@ -19,11 +27,25 @@ void runProcess(QObject *owner, const QString &program, const QStringList &argum
     QProcessEnvironment environment = QProcessEnvironment::systemEnvironment();
     environment.insert(QStringLiteral("LC_ALL"), QStringLiteral("C"));
     process->setProcessEnvironment(environment);
+    auto done = std::make_shared<bool>(false);
     QObject::connect(process, &QProcess::finished, owner,
-                     [process, callback](int exitCode, QProcess::ExitStatus status) {
+                     [process, callback, done](int exitCode, QProcess::ExitStatus status) {
+                         if (*done) {
+                             return;
+                         }
+                         *done = true;
                          const QString output = QString::fromUtf8(process->readAllStandardOutput());
                          process->deleteLater();
                          callback(status == QProcess::NormalExit ? exitCode : -1, output);
+                     });
+    QObject::connect(process, &QProcess::errorOccurred, owner,
+                     [process, callback, done](QProcess::ProcessError) {
+                         if (*done) {
+                             return;
+                         }
+                         *done = true;
+                         process->deleteLater();
+                         callback(-1, QString());
                      });
     process->start(program, arguments);
 }
@@ -52,9 +74,6 @@ QString inferType(const QString &name, const QString &icon)
         || iconLower.contains(QStringLiteral("headphone"))
         || lower.contains(QStringLiteral("headset"))
         || lower.contains(QStringLiteral("headphone"))
-        || lower.contains(QStringLiteral("studio"))
-        || lower.contains(QStringLiteral("eb700"))
-        || lower.contains(QStringLiteral("ep210"))
         || lower.contains(QStringLiteral("buds"))
         || lower.contains(QStringLiteral("airpods"))) {
         return QStringLiteral("Headset");
@@ -296,7 +315,7 @@ void BluetoothController::setPowered(bool enabled)
 
 void BluetoothController::connectDevice(const QString &address)
 {
-    if (address.isEmpty()) {
+    if (!isValidMacAddress(address)) {
         return;
     }
     QProcess::startDetached(QStringLiteral("bluetoothctl"),
@@ -307,7 +326,7 @@ void BluetoothController::connectDevice(const QString &address)
 
 void BluetoothController::disconnectDevice(const QString &address)
 {
-    if (address.isEmpty()) {
+    if (!isValidMacAddress(address)) {
         return;
     }
     QProcess::startDetached(QStringLiteral("bluetoothctl"),

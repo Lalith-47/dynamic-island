@@ -1,6 +1,7 @@
 #pragma once
 
 #include <QObject>
+#include <QString>
 
 class QDBusVirtualObject;
 class FullscreenController : public QObject
@@ -24,4 +25,5 @@ private:
 
     bool m_active = false;
     QDBusVirtualObject *m_hook = nullptr;
+    QString m_scriptPath;
 };

@@ -137,6 +137,69 @@ Window {
     NotificationController { id: notifications }
     JobProgressController { id: copyJob }
 
+    // Wire IslandConfig theme/typography/clock/animation properties into the Theme singleton.
+    // Guarded with undefined checks so initialization ordering or missing properties never crash.
+    Binding {
+        target: Theme
+        property: "themeId"
+        value: config.themeId
+        when: config.themeId !== undefined
+    }
+    Binding {
+        target: Theme
+        property: "shapeStyle"
+        value: config.shapeStyle
+        when: config.shapeStyle !== undefined
+    }
+    Binding {
+        target: Theme
+        property: "uiScale"
+        value: config.uiScale
+        when: config.uiScale !== undefined
+    }
+    Binding {
+        target: Theme
+        property: "fontScale"
+        value: config.fontScale
+        when: config.fontScale !== undefined
+    }
+    Binding {
+        target: Theme
+        property: "fontFamily"
+        value: config.fontFamily
+        when: config.fontFamily !== undefined
+    }
+    Binding {
+        target: Theme
+        property: "clock24Hour"
+        value: config.clock24Hour
+        when: config.clock24Hour !== undefined
+    }
+    Binding {
+        target: Theme
+        property: "clockShowSeconds"
+        value: config.clockShowSeconds
+        when: config.clockShowSeconds !== undefined
+    }
+    Binding {
+        target: Theme
+        property: "datePattern"
+        value: config.datePattern
+        when: config.datePattern !== undefined
+    }
+    Binding {
+        target: Theme
+        property: "animationStyle"
+        value: config.animationStyle
+        when: config.animationStyle !== undefined
+    }
+    Binding {
+        target: Theme
+        property: "animationSpeed"
+        value: config.animationSpeed
+        when: config.animationSpeed !== undefined
+    }
+
     // While a copy job runs, let Plasma draw its job notification: that is
     // the only UI exposed with real pause/resume/cancel controls.
     Binding {

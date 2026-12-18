@@ -49,6 +49,8 @@ private:
     bool m_hasSignal = false;
     QVariantList m_levels;
     double m_bands[5] = {0.0, 0.0, 0.0, 0.0, 0.0};
+    double m_hannWindow[256] = {};
+    double m_goertzelCoeff[5] = {};
     QByteArray m_buffer;
     QProcess *m_process = nullptr;
     QTimer *m_decayTimer = nullptr;

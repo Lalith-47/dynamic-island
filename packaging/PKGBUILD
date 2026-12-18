@@ -1,0 +1,55 @@
+# Maintainer: Dynamic Island Contributors
+pkgname=dynamic-island
+pkgver=0.2.0
+pkgrel=1
+pkgdesc="Standalone Dynamic Island overlay for KDE Plasma 6 on Wayland"
+arch=('x86_64' 'aarch64')
+url="https://github.com/PatrickLmbn/dynamic-island"
+license=('MIT')
+depends=(
+    'kconfig'
+    'kirigami'
+    'kwindowsystem'
+    'layer-shell-qt'
+    'pipewire-pulse'
+    'qt6-base'
+    'qt6-declarative'
+    'wireplumber'
+)
+makedepends=(
+    'cmake'
+    'extra-cmake-modules'
+    'ninja'
+)
+checkdepends=(
+    'qt6-declarative'
+)
+optdepends=(
+    'bluez-utils: Bluetooth quick controls via bluetoothctl'
+    'brightnessctl: fallback backlight control'
+    'networkmanager: Wi-Fi status and scanning via nmcli'
+    'power-profiles-daemon: power profile switching (alternative to TLP)'
+    'tlp: power management daemon detected cleanly when installed'
+    'upower: battery status and health reporting'
+)
+source=("${pkgname}-${pkgver}.tar.gz::${url}/archive/v${pkgver}.tar.gz")
+sha256sums=('SKIP')
+
+build() {
+    cmake -B build -S "${pkgname}-${pkgver}" \
+        -G Ninja \
+        -DCMAKE_BUILD_TYPE=Release \
+        -DCMAKE_INSTALL_PREFIX=/usr \
+        -DBUILD_TESTING=ON
+    cmake --build build
+}
+
+check() {
+    QT_QPA_PLATFORM=offscreen ctest --test-dir build --output-on-failure
+}
+
+package() {
+    DESTDIR="${pkgdir}" cmake --install build
+    install -Dm644 "${pkgname}-${pkgver}/LICENSE" \
+        "${pkgdir}/usr/share/licenses/${pkgname}/LICENSE"
+}

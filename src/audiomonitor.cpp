@@ -17,6 +17,14 @@ AudioMonitor::AudioMonitor(QObject *parent)
 {
     m_levels = {0.0, 0.0, 0.0, 0.0, 0.0};
 
+    for (int i = 0; i < kFrameSamples; ++i) {
+        m_hannWindow[i] = 0.5 * (1.0 - std::cos(2.0 * M_PI * i / double(kFrameSamples - 1)));
+    }
+    for (int b = 0; b < 5; ++b) {
+        const double omega = 2.0 * M_PI * kTargetFreqs[b] / double(kSampleRate);
+        m_goertzelCoeff[b] = 2.0 * std::cos(omega);
+    }
+
     m_decayTimer = new QTimer(this);
     m_decayTimer->setInterval(40);
     connect(m_decayTimer, &QTimer::timeout, this, &AudioMonitor::onDecayTick);
@@ -126,14 +134,13 @@ void AudioMonitor::processFrame(const qint16 *samples, int count)
 
     bool changed = false;
     for (int b = 0; b < 5; ++b) {
-        const double omega = 2.0 * M_PI * kTargetFreqs[b] / double(kSampleRate);
-        const double coeff = 2.0 * std::cos(omega);
+        const double coeff = m_goertzelCoeff[b];
         double q0 = 0.0;
         double q1 = 0.0;
         double q2 = 0.0;
-        for (int i = 0; i < count; ++i) {
-            const double w = 0.5 * (1.0 - std::cos(2.0 * M_PI * i / double(count - 1)));
-            const double x = (samples[i] / 32768.0) * w;
+        const int n = std::min(count, kFrameSamples);
+        for (int i = 0; i < n; ++i) {
+            const double x = (samples[i] / 32768.0) * m_hannWindow[i];
             q0 = coeff * q1 - q2 + x;
             q2 = q1;
             q1 = q0;

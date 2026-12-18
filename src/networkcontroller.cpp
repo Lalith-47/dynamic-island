@@ -12,6 +12,7 @@
 #include <QVariantMap>
 
 #include <algorithm>
+#include <memory>
 
 namespace {
 
@@ -22,11 +23,25 @@ void runProcess(QObject *owner, const QString &program, const QStringList &argum
     QProcessEnvironment environment = QProcessEnvironment::systemEnvironment();
     environment.insert(QStringLiteral("LC_ALL"), QStringLiteral("C"));
     process->setProcessEnvironment(environment);
+    auto done = std::make_shared<bool>(false);
     QObject::connect(process, &QProcess::finished, owner,
-                     [process, callback](int exitCode, QProcess::ExitStatus status) {
+                     [process, callback, done](int exitCode, QProcess::ExitStatus status) {
+                         if (*done) {
+                             return;
+                         }
+                         *done = true;
                          const QString output = QString::fromUtf8(process->readAllStandardOutput());
                          process->deleteLater();
                          callback(status == QProcess::NormalExit ? exitCode : -1, output);
+                     });
+    QObject::connect(process, &QProcess::errorOccurred, owner,
+                     [process, callback, done](QProcess::ProcessError) {
+                         if (*done) {
+                             return;
+                         }
+                         *done = true;
+                         process->deleteLater();
+                         callback(-1, QString());
                      });
     process->start(program, arguments);
 }
@@ -65,7 +80,6 @@ NetworkController::NetworkController(QObject *parent)
     m_timer->start();
 
     poll();
-    QTimer::singleShot(1200, this, &NetworkController::rescan);
 }
 
 QString NetworkController::iconName() const
@@ -297,7 +311,7 @@ void NetworkController::setWifiEnabled(bool enabled)
 
 void NetworkController::connectTo(const QString &ssid)
 {
-    if (ssid.isEmpty()) {
+    if (ssid.isEmpty() || ssid.startsWith(QLatin1Char('-'))) {
         return;
     }
 
@@ -305,8 +319,13 @@ void NetworkController::connectTo(const QString &ssid)
     QProcessEnvironment environment = QProcessEnvironment::systemEnvironment();
     environment.insert(QStringLiteral("LC_ALL"), QStringLiteral("C"));
     process->setProcessEnvironment(environment);
+    auto done = std::make_shared<bool>(false);
     connect(process, &QProcess::finished, this,
-            [this, process, ssid](int exitCode, QProcess::ExitStatus status) {
+            [this, process, ssid, done](int exitCode, QProcess::ExitStatus status) {
+                if (*done) {
+                    return;
+                }
+                *done = true;
                 const QString error = QString::fromUtf8(process->readAllStandardError()).trimmed();
                 process->deleteLater();
                 if (status == QProcess::NormalExit && exitCode == 0) {
@@ -328,12 +347,19 @@ void NetworkController::connectTo(const QString &ssid)
                         << body << QStringList() << QVariantMap() << int(4000);
                 QDBusConnection::sessionBus().asyncCall(message);
             });
+    connect(process, &QProcess::errorOccurred, this,
+            [process, done](QProcess::ProcessError) {
+                if (*done) {
+                    return;
+                }
+                *done = true;
+                process->deleteLater();
+            });
     process->start(QStringLiteral("nmcli"),
                    {QStringLiteral("device"), QStringLiteral("wifi"),
                     QStringLiteral("connect"), ssid});
 
     QTimer::singleShot(2500, this, &NetworkController::refresh);
-    QTimer::singleShot(6000, this, &NetworkController::refresh);
 }
 
 void NetworkController::disconnectNetwork()
@@ -349,12 +375,11 @@ void NetworkController::disconnectNetwork()
 void NetworkController::refresh()
 {
     poll();
-    QTimer::singleShot(1200, this, &NetworkController::rescan);
 }
 
 void NetworkController::runScan(const QString &program, const QStringList &arguments)
 {
-    if (m_scanning) {
+    if (m_scanning || !m_available || !m_enabled) {
         return;
     }
     m_scanning = true;
@@ -364,17 +389,29 @@ void NetworkController::runScan(const QString &program, const QStringList &argum
     QProcessEnvironment environment = QProcessEnvironment::systemEnvironment();
     environment.insert(QStringLiteral("LC_ALL"), QStringLiteral("C"));
     process->setProcessEnvironment(environment);
+    auto done = std::make_shared<bool>(false);
     connect(process, &QProcess::finished, this,
-            [this, process](int exitCode, QProcess::ExitStatus status) {
-                const QString error = QString::fromUtf8(process->readAllStandardError()).trimmed();
+            [this, process, done](int exitCode, QProcess::ExitStatus status) {
+                if (*done) {
+                    return;
+                }
+                *done = true;
                 process->deleteLater();
 
-                Q_UNUSED(error);
                 m_scanning = false;
                 if (status == QProcess::NormalExit && exitCode == 0) {
                     QTimer::singleShot(1200, this, &NetworkController::refresh);
-                    QTimer::singleShot(4000, this, &NetworkController::refresh);
                 }
+                Q_EMIT scanningChanged();
+            });
+    connect(process, &QProcess::errorOccurred, this,
+            [this, process, done](QProcess::ProcessError) {
+                if (*done) {
+                    return;
+                }
+                *done = true;
+                process->deleteLater();
+                m_scanning = false;
                 Q_EMIT scanningChanged();
             });
     process->start(program, arguments);

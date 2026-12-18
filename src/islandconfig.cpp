@@ -46,12 +46,27 @@ void IslandConfig::reloadOwnConfig()
     const bool nextDarkOutline = group.readEntry("darkOutline", true);
     const bool envNoHover = qEnvironmentVariableIsSet("DYNAMIC_ISLAND_NO_HOVER");
     const bool nextHover = envNoHover ? false : group.readEntry("hoverToOpen", true);
-    const bool nextAlign = group.readEntry("alignTopPanel", true);
+    const bool nextAlign = group.readEntry("alignTopPanel", false);
 
-    m_reserveSpace = group.readEntry("reserveSpace", true);
+    const bool nextReserveSpace = group.readEntry("reserveSpace", true);
     m_hasCustomTopGap = group.hasKey("topGap");
     const int defaultGap = (m_hasTopPanel && nextAlign) ? 38 : 26;
     const int nextGap = qBound(0, group.readEntry("topGap", defaultGap), 48);
+
+    const double nextUiScale = qBound(0.8, group.readEntry("uiScale", 1.0), 1.5);
+    const double nextFontScale = qBound(0.8, group.readEntry("fontScale", 1.0), 2.0);
+    const QString nextFontFamily = group.readEntry("fontFamily", QString());
+    const int nextClock24Hour = qBound(-1, group.readEntry("clock24Hour", -1), 1);
+    const bool nextClockShowSeconds = group.readEntry("clockShowSeconds", false);
+    const QString nextDatePattern = group.readEntry("datePattern", QString());
+    const QString nextThemeId = group.readEntry("themeId", QStringLiteral("obsidian"));
+    const QString nextShapeStyle = group.readEntry("shapeStyle", QStringLiteral("pill"));
+    const bool nextPinnedOpen = group.readEntry("pinnedOpen", false);
+    const bool nextBlurEnabled = group.readEntry("blurEnabled", false);
+    const QString nextAnimationStyle = group.readEntry("animationStyle", QStringLiteral("default"));
+    const double nextAnimationSpeed = qBound(0.0, group.readEntry("animationSpeed", 1.0), 2.0);
+    const int nextTargetFps = qBound(0, group.readEntry("targetFps", 0), 240);
+    const bool nextAllowNotifFallback = group.readEntry("allowNotificationServerFallback", false);
 
     const bool nextHud = group.readEntry("hudEnabled", true);
     const bool nextTimer = group.readEntry("timerEnabled", true);
@@ -80,6 +95,10 @@ void IslandConfig::reloadOwnConfig()
         m_hoverToOpen = nextHover;
         Q_EMIT hoverToOpenChanged();
     }
+    if (m_reserveSpace != nextReserveSpace) {
+        m_reserveSpace = nextReserveSpace;
+        Q_EMIT reserveSpaceChanged();
+    }
     if (m_alignTopPanel != nextAlign) {
         m_alignTopPanel = nextAlign;
         Q_EMIT alignTopPanelChanged();
@@ -87,6 +106,63 @@ void IslandConfig::reloadOwnConfig()
     if (m_topGap != nextGap) {
         m_topGap = nextGap;
         Q_EMIT topGapChanged();
+    }
+
+    if (!qFuzzyCompare(m_uiScale, nextUiScale)) {
+        m_uiScale = nextUiScale;
+        Q_EMIT uiScaleChanged();
+    }
+    if (!qFuzzyCompare(m_fontScale, nextFontScale)) {
+        m_fontScale = nextFontScale;
+        Q_EMIT fontScaleChanged();
+    }
+    if (m_fontFamily != nextFontFamily) {
+        m_fontFamily = nextFontFamily;
+        Q_EMIT fontFamilyChanged();
+    }
+    if (m_clock24Hour != nextClock24Hour) {
+        m_clock24Hour = nextClock24Hour;
+        Q_EMIT clock24HourChanged();
+    }
+    if (m_clockShowSeconds != nextClockShowSeconds) {
+        m_clockShowSeconds = nextClockShowSeconds;
+        Q_EMIT clockShowSecondsChanged();
+    }
+    if (m_datePattern != nextDatePattern) {
+        m_datePattern = nextDatePattern;
+        Q_EMIT datePatternChanged();
+    }
+    if (m_themeId != nextThemeId) {
+        m_themeId = nextThemeId;
+        Q_EMIT themeIdChanged();
+    }
+    if (m_shapeStyle != nextShapeStyle) {
+        m_shapeStyle = nextShapeStyle;
+        Q_EMIT shapeStyleChanged();
+    }
+    if (m_pinnedOpen != nextPinnedOpen) {
+        m_pinnedOpen = nextPinnedOpen;
+        Q_EMIT pinnedOpenChanged();
+    }
+    if (m_blurEnabled != nextBlurEnabled) {
+        m_blurEnabled = nextBlurEnabled;
+        Q_EMIT blurEnabledChanged();
+    }
+    if (m_animationStyle != nextAnimationStyle) {
+        m_animationStyle = nextAnimationStyle;
+        Q_EMIT animationStyleChanged();
+    }
+    if (!qFuzzyCompare(m_animationSpeed, nextAnimationSpeed)) {
+        m_animationSpeed = nextAnimationSpeed;
+        Q_EMIT animationSpeedChanged();
+    }
+    if (m_targetFps != nextTargetFps) {
+        m_targetFps = nextTargetFps;
+        Q_EMIT targetFpsChanged();
+    }
+    if (m_allowNotificationServerFallback != nextAllowNotifFallback) {
+        m_allowNotificationServerFallback = nextAllowNotifFallback;
+        Q_EMIT allowNotificationServerFallbackChanged();
     }
 
     const bool actChanged = (m_hudEnabled != nextHud || m_timerEnabled != nextTimer
@@ -148,10 +224,6 @@ void IslandConfig::refreshTopPanel()
                 Q_EMIT topGapChanged();
             }
         }
-    }
-
-    if (m_hasTopPanel && m_alignTopPanel) {
-        syncTopPanels(true);
     }
 }
 
@@ -297,6 +369,9 @@ void IslandConfig::setDarkOutline(bool enabled)
 
 void IslandConfig::setHoverToOpen(bool enabled)
 {
+    if (qEnvironmentVariableIsSet("DYNAMIC_ISLAND_NO_HOVER")) {
+        enabled = false;
+    }
     if (m_hoverToOpen == enabled) {
         return;
     }
@@ -421,4 +496,149 @@ void IslandConfig::setDisableNotificationPopups(bool enabled)
     m_disableNotificationPopups = enabled;
     saveEntry("disableNotificationPopups", m_disableNotificationPopups);
     Q_EMIT notificationPopupsChanged();
+}
+
+void IslandConfig::setUiScale(double scale)
+{
+    const double clamped = qBound(0.8, scale, 1.5);
+    if (qFuzzyCompare(m_uiScale, clamped)) {
+        return;
+    }
+    m_uiScale = clamped;
+    saveEntry("uiScale", m_uiScale);
+    Q_EMIT uiScaleChanged();
+}
+
+void IslandConfig::setFontScale(double scale)
+{
+    const double clamped = qBound(0.8, scale, 2.0);
+    if (qFuzzyCompare(m_fontScale, clamped)) {
+        return;
+    }
+    m_fontScale = clamped;
+    saveEntry("fontScale", m_fontScale);
+    Q_EMIT fontScaleChanged();
+}
+
+void IslandConfig::setFontFamily(const QString &family)
+{
+    if (m_fontFamily == family) {
+        return;
+    }
+    m_fontFamily = family;
+    saveEntry("fontFamily", m_fontFamily);
+    Q_EMIT fontFamilyChanged();
+}
+
+void IslandConfig::setClock24Hour(int mode)
+{
+    const int clamped = qBound(-1, mode, 1);
+    if (m_clock24Hour == clamped) {
+        return;
+    }
+    m_clock24Hour = clamped;
+    saveEntry("clock24Hour", m_clock24Hour);
+    Q_EMIT clock24HourChanged();
+}
+
+void IslandConfig::setClockShowSeconds(bool show)
+{
+    if (m_clockShowSeconds == show) {
+        return;
+    }
+    m_clockShowSeconds = show;
+    saveEntry("clockShowSeconds", m_clockShowSeconds);
+    Q_EMIT clockShowSecondsChanged();
+}
+
+void IslandConfig::setDatePattern(const QString &pattern)
+{
+    if (m_datePattern == pattern) {
+        return;
+    }
+    m_datePattern = pattern;
+    saveEntry("datePattern", m_datePattern);
+    Q_EMIT datePatternChanged();
+}
+
+void IslandConfig::setThemeId(const QString &id)
+{
+    if (m_themeId == id) {
+        return;
+    }
+    m_themeId = id;
+    saveEntry("themeId", m_themeId);
+    Q_EMIT themeIdChanged();
+}
+
+void IslandConfig::setShapeStyle(const QString &style)
+{
+    if (m_shapeStyle == style) {
+        return;
+    }
+    m_shapeStyle = style;
+    saveEntry("shapeStyle", m_shapeStyle);
+    Q_EMIT shapeStyleChanged();
+}
+
+void IslandConfig::setPinnedOpen(bool pinned)
+{
+    if (m_pinnedOpen == pinned) {
+        return;
+    }
+    m_pinnedOpen = pinned;
+    saveEntry("pinnedOpen", m_pinnedOpen);
+    Q_EMIT pinnedOpenChanged();
+}
+
+void IslandConfig::setBlurEnabled(bool enabled)
+{
+    if (m_blurEnabled == enabled) {
+        return;
+    }
+    m_blurEnabled = enabled;
+    saveEntry("blurEnabled", m_blurEnabled);
+    Q_EMIT blurEnabledChanged();
+}
+
+void IslandConfig::setAnimationStyle(const QString &style)
+{
+    if (m_animationStyle == style) {
+        return;
+    }
+    m_animationStyle = style;
+    saveEntry("animationStyle", m_animationStyle);
+    Q_EMIT animationStyleChanged();
+}
+
+void IslandConfig::setAnimationSpeed(double speed)
+{
+    const double clamped = qBound(0.0, speed, 2.0);
+    if (qFuzzyCompare(m_animationSpeed, clamped)) {
+        return;
+    }
+    m_animationSpeed = clamped;
+    saveEntry("animationSpeed", m_animationSpeed);
+    Q_EMIT animationSpeedChanged();
+}
+
+void IslandConfig::setTargetFps(int fps)
+{
+    const int clamped = qBound(0, fps, 240);
+    if (m_targetFps == clamped) {
+        return;
+    }
+    m_targetFps = clamped;
+    saveEntry("targetFps", m_targetFps);
+    Q_EMIT targetFpsChanged();
+}
+
+void IslandConfig::setAllowNotificationServerFallback(bool allow)
+{
+    if (m_allowNotificationServerFallback == allow) {
+        return;
+    }
+    m_allowNotificationServerFallback = allow;
+    saveEntry("allowNotificationServerFallback", m_allowNotificationServerFallback);
+    Q_EMIT allowNotificationServerFallbackChanged();
 }
