@@ -136,6 +136,37 @@ Window {
     PowerController { id: power }
     NotificationController { id: notifications }
     JobProgressController { id: copyJob }
+    HardwareMonitor {
+        id: hardware
+        active: win.expanded && !screenInfo.windowsSuspended
+    }
+    PrivacyMonitor {
+        id: privacy
+        suspended: screenInfo.windowsSuspended
+    }
+    FileTrayController { id: fileTray }
+    ClipboardController { id: clipboard }
+    LiveActivityController { id: liveActivities }
+    LyricsController {
+        id: lyrics
+        enabled: false
+    }
+    WeatherController {
+        id: weather
+        enabled: false
+    }
+    QuickLookupController {
+        id: quickLookup
+        enabled: false
+    }
+
+    SettingsWindow {
+        id: settingsWindow
+        config: config
+        weather: weather
+        lyrics: lyrics
+        lookup: quickLookup
+    }
 
     // Wire IslandConfig theme/typography/clock/animation properties into the Theme singleton.
     // Guarded with undefined checks so initialization ordering or missing properties never crash.

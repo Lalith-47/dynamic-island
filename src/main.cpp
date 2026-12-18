@@ -16,20 +16,28 @@
 #include "audiomonitor.h"
 #include "bluetoothcontroller.h"
 #include "brightnessmonitor.h"
+#include "clipboardcontroller.h"
 #include "compatcheck.h"
+#include "filetraycontroller.h"
 #include "fullscreencontroller.h"
+#include "hardwaremonitor.h"
 #include "islandconfig.h"
 #include "islandscreen.h"
 #include "jobprogresscontroller.h"
+#include "liveactivitycontroller.h"
+#include "lyricscontroller.h"
 #include "mpriscontroller.h"
 #include "networkcontroller.h"
 #include "notificationcontroller.h"
 #include "powercontroller.h"
+#include "privacymonitor.h"
+#include "quicklookupcontroller.h"
 #include "sessioncontroller.h"
 #include "statusnotifiercontroller.h"
 #include "systemmonitor.h"
 #include "volumemonitor.h"
 #include "wallpapercolor.h"
+#include "weathercontroller.h"
 
 namespace {
 [[maybe_unused]] void applyWindowBlur(QWindow *window, bool enabled)
@@ -60,16 +68,24 @@ int main(int argc, char *argv[])
     qmlRegisterType<AudioMonitor>("org.kde.dynamicisland", 1, 0, "AudioMonitor");
     qmlRegisterType<BluetoothController>("org.kde.dynamicisland", 1, 0, "BluetoothController");
     qmlRegisterType<BrightnessMonitor>("org.kde.dynamicisland", 1, 0, "BrightnessMonitor");
+    qmlRegisterType<ClipboardController>("org.kde.dynamicisland", 1, 0, "ClipboardController");
+    qmlRegisterType<FileTrayController>("org.kde.dynamicisland", 1, 0, "FileTrayController");
     qmlRegisterType<FullscreenController>("org.kde.dynamicisland", 1, 0, "FullscreenController");
+    qmlRegisterType<HardwareMonitor>("org.kde.dynamicisland", 1, 0, "HardwareMonitor");
     qmlRegisterType<JobProgressController>("org.kde.dynamicisland", 1, 0, "JobProgressController");
+    qmlRegisterType<LiveActivityController>("org.kde.dynamicisland", 1, 0, "LiveActivityController");
+    qmlRegisterType<LyricsController>("org.kde.dynamicisland", 1, 0, "LyricsController");
     qmlRegisterType<MprisController>("org.kde.dynamicisland", 1, 0, "MprisController");
     qmlRegisterType<NetworkController>("org.kde.dynamicisland", 1, 0, "NetworkController");
     qmlRegisterType<NotificationController>("org.kde.dynamicisland", 1, 0, "NotificationController");
     qmlRegisterType<PowerController>("org.kde.dynamicisland", 1, 0, "PowerController");
+    qmlRegisterType<PrivacyMonitor>("org.kde.dynamicisland", 1, 0, "PrivacyMonitor");
+    qmlRegisterType<QuickLookupController>("org.kde.dynamicisland", 1, 0, "QuickLookupController");
     qmlRegisterType<SessionController>("org.kde.dynamicisland", 1, 0, "SessionController");
     qmlRegisterType<StatusNotifierController>("org.kde.dynamicisland", 1, 0, "StatusNotifierController");
     qmlRegisterType<SystemMonitor>("org.kde.dynamicisland", 1, 0, "SystemMonitor");
     qmlRegisterType<VolumeMonitor>("org.kde.dynamicisland", 1, 0, "VolumeMonitor");
+    qmlRegisterType<WeatherController>("org.kde.dynamicisland", 1, 0, "WeatherController");
     qmlRegisterType<IslandScreen>("org.kde.dynamicisland", 1, 0, "IslandScreen");
     qmlRegisterType<IslandConfig>("org.kde.dynamicisland", 1, 0, "IslandConfig");
     qmlRegisterType<WallpaperColor>("org.kde.dynamicisland", 1, 0, "WallpaperColor");

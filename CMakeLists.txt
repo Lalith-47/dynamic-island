@@ -11,7 +11,7 @@ option(BUILD_TESTING "Build unit and QML smoke tests" ON)
 find_package(ECM REQUIRED NO_MODULE)
 list(APPEND CMAKE_MODULE_PATH ${ECM_MODULE_PATH})
 
-find_package(Qt6 6.5 REQUIRED COMPONENTS Core Gui Qml Quick DBus)
+find_package(Qt6 6.5 REQUIRED COMPONENTS Core Gui Qml Quick DBus Network)
 find_package(KF6Config REQUIRED)
 find_package(KF6WindowSystem REQUIRED)
 find_package(LayerShellQt REQUIRED)
@@ -26,23 +26,31 @@ add_executable(dynamic-island
     src/audiomonitor.cpp
     src/bluetoothcontroller.cpp
     src/brightnessmonitor.cpp
+    src/clipboardcontroller.cpp
     src/compatcheck.h
     src/compatcheck.cpp
+    src/filetraycontroller.cpp
     src/fullscreencontroller.cpp
+    src/hardwaremonitor.cpp
     src/islandconfig.cpp
     src/islandscreen.cpp
     src/jobprogresscontroller.cpp
     src/kwinfocushelper.h
     src/kwinfocushelper.cpp
+    src/liveactivitycontroller.cpp
+    src/lyricscontroller.cpp
     src/mpriscontroller.cpp
     src/networkcontroller.cpp
     src/notificationcontroller.cpp
     src/powercontroller.cpp
+    src/privacymonitor.cpp
+    src/quicklookupcontroller.cpp
     src/sessioncontroller.cpp
     src/statusnotifiercontroller.cpp
     src/systemmonitor.cpp
     src/volumemonitor.cpp
     src/wallpapercolor.cpp
+    src/weathercontroller.cpp
 )
 
 target_include_directories(dynamic-island PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/src)
@@ -57,6 +65,7 @@ target_link_libraries(dynamic-island PRIVATE
     Qt6::Qml
     Qt6::Quick
     Qt6::DBus
+    Qt6::Network
     KF6::ConfigCore
     KF6::WindowSystem
     LayerShellQt::Interface
@@ -82,6 +91,26 @@ qt_add_resources(dynamic-island "qml"
         qml/NotificationBell.qml
         qml/NotificationPanel.qml
         qml/TextButton.qml
+        qml/CalendarView.qml
+        qml/WeatherView.qml
+        qml/HardwareView.qml
+        qml/LyricsView.qml
+        qml/FileTrayView.qml
+        qml/QuickLookupView.qml
+        qml/PrivacyDots.qml
+        qml/LiveActivitiesView.qml
+        qml/SettingsWindow.qml
+)
+
+add_executable(dynamic-island-cli
+    src/cli/main.cpp
+)
+if(CMAKE_CXX_COMPILER_ID MATCHES "GNU|Clang")
+    target_compile_options(dynamic-island-cli PRIVATE -Wall -Wextra -Wpedantic)
+endif()
+target_link_libraries(dynamic-island-cli PRIVATE
+    Qt6::Core
+    Qt6::DBus
 )
 
 if(BUILD_TESTING)
@@ -89,7 +118,7 @@ if(BUILD_TESTING)
     add_subdirectory(tests)
 endif()
 
-install(TARGETS dynamic-island DESTINATION bin)
+install(TARGETS dynamic-island dynamic-island-cli DESTINATION bin)
 
 # The launchers are generated so they point at wherever the binary was
 # actually installed instead of a hard-coded home directory.
