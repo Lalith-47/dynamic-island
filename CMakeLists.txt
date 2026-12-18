@@ -50,6 +50,7 @@ add_executable(dynamic-island
     src/privacymonitor.cpp
     src/quicklookupcontroller.cpp
     src/sessioncontroller.cpp
+    src/sourcespring.cpp
     src/springengine.cpp
     src/statusnotifiercontroller.cpp
     src/systemmonitor.cpp
@@ -108,6 +109,7 @@ qt_add_resources(dynamic-island "qml"
         qml/LiveActivitiesView.qml
         qml/SettingsWindow.qml
         qml/IslandSurface.qml
+        qml/IslandContextMenu.qml
         qml/ReferenceIdlePill.qml
         qml/ReferenceMediaCard.qml
         qml/ReferenceCalendarCard.qml

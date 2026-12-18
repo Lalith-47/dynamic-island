@@ -1,0 +1,820 @@
+{
+  "scenario": "expand_bouncy",
+  "style": "bouncy",
+  "speed": 1.0,
+  "dt": 0.016666666666666666,
+  "substep": 0.0005,
+  "frame_count": 81,
+  "frames": [
+    {
+      "frame": 0,
+      "t": 0.0,
+      "width": 186.0,
+      "width_velocity": 0.0,
+      "width_target": 380.0,
+      "height": 44.0,
+      "height_velocity": 0.0,
+      "height_target": 184.0
+    },
+    {
+      "frame": 1,
+      "t": 0.016667,
+      "width": 196.435438,
+      "width_velocity": 1147.753641,
+      "width_target": 380.0,
+      "height": 51.530728,
+      "height_velocity": 828.275823,
+      "height_target": 184.0
+    },
+    {
+      "frame": 2,
+      "t": 0.033333,
+      "width": 222.407878,
+      "width_velocity": 1879.747857,
+      "width_target": 380.0,
+      "height": 70.273726,
+      "height_velocity": 1356.519072,
+      "height_target": 184.0
+    },
+    {
+      "frame": 3,
+      "t": 0.05,
+      "width": 257.25015,
+      "width_velocity": 2232.30135,
+      "width_target": 380.0,
+      "height": 95.417634,
+      "height_velocity": 1610.939118,
+      "height_target": 184.0
+    },
+    {
+      "frame": 4,
+      "t": 0.066667,
+      "width": 295.163121,
+      "width_velocity": 2269.975122,
+      "width_target": 380.0,
+      "height": 122.77751,
+      "height_velocity": 1638.126377,
+      "height_target": 184.0
+    },
+    {
+      "frame": 5,
+      "t": 0.083333,
+      "width": 331.565129,
+      "width_velocity": 2071.725708,
+      "width_target": 380.0,
+      "height": 149.047,
+      "height_velocity": 1495.059789,
+      "height_target": 184.0
+    },
+    {
+      "frame": 6,
+      "t": 0.1,
+      "width": 363.228404,
+      "width_velocity": 1719.262056,
+      "width_target": 380.0,
+      "height": 171.896786,
+      "height_velocity": 1240.704577,
+      "height_target": 184.0
+    },
+    {
+      "frame": 7,
+      "t": 0.116667,
+      "width": 388.244845,
+      "width_velocity": 1288.186583,
+      "width_target": 380.0,
+      "height": 189.949888,
+      "height_velocity": 929.619184,
+      "height_target": 184.0
+    },
+    {
+      "frame": 8,
+      "t": 0.133333,
+      "width": 406.039005,
+      "width_velocity": 871.366257,
+      "width_target": 380.0,
+      "height": 202.791034,
+      "height_velocity": 628.82101,
+      "height_target": 184.0
+    },
+    {
+      "frame": 9,
+      "t": 0.15,
+      "width": 417.497662,
+      "width_velocity": 525.801654,
+      "width_target": 380.0,
+      "height": 211.060169,
+      "height_velocity": 379.444493,
+      "height_target": 184.0
+    },
+    {
+      "frame": 10,
+      "t": 0.166667,
+      "width": 423.796883,
+      "width_velocity": 249.551164,
+      "width_target": 380.0,
+      "height": 215.605998,
+      "height_velocity": 180.088469,
+      "height_target": 184.0
+    },
+    {
+      "frame": 11,
+      "t": 0.183333,
+      "width": 426.05235,
+      "width_velocity": 37.606449,
+      "width_target": 380.0,
+      "height": 217.233655,
+      "height_velocity": 27.138675,
+      "height_target": 184.0
+    },
+    {
+      "frame": 12,
+      "t": 0.2,
+      "width": 425.278154,
+      "width_velocity": -116.988544,
+      "width_target": 380.0,
+      "height": 216.674957,
+      "height_velocity": -84.424722,
+      "height_target": 184.0
+    },
+    {
+      "frame": 13,
+      "t": 0.216667,
+      "width": 422.362406,
+      "width_velocity": -222.230274,
+      "width_target": 380.0,
+      "height": 214.570809,
+      "height_velocity": -160.372363,
+      "height_target": 184.0
+    },
+    {
+      "frame": 14,
+      "t": 0.233333,
+      "width": 418.056235,
+      "width_velocity": -286.447992,
+      "width_target": 380.0,
+      "height": 211.463262,
+      "height_velocity": -206.715046,
+      "height_target": 184.0
+    },
+    {
+      "frame": 15,
+      "t": 0.25,
+      "width": 412.972996,
+      "width_velocity": -317.776808,
+      "width_target": 380.0,
+      "height": 207.794946,
+      "height_velocity": -229.32347,
+      "height_target": 184.0
+    },
+    {
+      "frame": 16,
+      "t": 0.266667,
+      "width": 407.594884,
+      "width_velocity": -323.788323,
+      "width_target": 380.0,
+      "height": 203.913834,
+      "height_velocity": -233.661676,
+      "height_target": 184.0
+    },
+    {
+      "frame": 17,
+      "t": 0.283333,
+      "width": 402.284518,
+      "width_velocity": -311.253967,
+      "width_target": 380.0,
+      "height": 200.081611,
+      "height_velocity": -224.616265,
+      "height_target": 184.0
+    },
+    {
+      "frame": 18,
+      "t": 0.3,
+      "width": 397.299518,
+      "width_velocity": -286.016238,
+      "width_target": 380.0,
+      "height": 196.484188,
+      "height_velocity": -206.403471,
+      "height_target": 184.0
+    },
+    {
+      "frame": 19,
+      "t": 0.316667,
+      "width": 392.808466,
+      "width_velocity": -252.944356,
+      "width_target": 380.0,
+      "height": 193.243223,
+      "height_velocity": -182.537164,
+      "height_target": 184.0
+    },
+    {
+      "frame": 20,
+      "t": 0.333333,
+      "width": 388.907047,
+      "width_velocity": -215.953008,
+      "width_target": 380.0,
+      "height": 190.427766,
+      "height_velocity": -155.842377,
+      "height_target": 184.0
+    },
+    {
+      "frame": 21,
+      "t": 0.35,
+      "width": 385.633459,
+      "width_velocity": -178.065576,
+      "width_target": 380.0,
+      "height": 188.065383,
+      "height_velocity": -128.500931,
+      "height_target": 184.0
+    },
+    {
+      "frame": 22,
+      "t": 0.366667,
+      "width": 382.982513,
+      "width_velocity": -141.506077,
+      "width_target": 380.0,
+      "height": 186.152329,
+      "height_velocity": -102.117787,
+      "height_target": 184.0
+    },
+    {
+      "frame": 23,
+      "t": 0.383333,
+      "width": 380.918043,
+      "width_velocity": -107.807024,
+      "width_target": 380.0,
+      "height": 184.662506,
+      "height_velocity": -77.798883,
+      "height_target": 184.0
+    },
+    {
+      "frame": 24,
+      "t": 0.4,
+      "width": 379.383459,
+      "width_velocity": -77.923107,
+      "width_target": 380.0,
+      "height": 183.555074,
+      "height_velocity": -56.23317,
+      "height_target": 184.0
+    },
+    {
+      "frame": 25,
+      "t": 0.416667,
+      "width": 378.323678,
+      "width_velocity": -50.240376,
+      "width_target": 380.0,
+      "height": 182.790283,
+      "height_velocity": -36.255941,
+      "height_target": 184.0
+    },
+    {
+      "frame": 26,
+      "t": 0.433333,
+      "width": 377.70918,
+      "width_velocity": -24.826352,
+      "width_target": 380.0,
+      "height": 182.346831,
+      "height_velocity": -17.915924,
+      "height_target": 184.0
+    },
+    {
+      "frame": 27,
+      "t": 0.45,
+      "width": 377.484192,
+      "width_velocity": -3.61567,
+      "width_target": 380.0,
+      "height": 182.184468,
+      "height_velocity": -2.609246,
+      "height_target": 184.0
+    },
+    {
+      "frame": 28,
+      "t": 0.466667,
+      "width": 377.568806,
+      "width_velocity": 12.383735,
+      "width_target": 380.0,
+      "height": 182.24553,
+      "height_velocity": 8.936716,
+      "height_target": 184.0
+    },
+    {
+      "frame": 29,
+      "t": 0.483333,
+      "width": 377.873276,
+      "width_velocity": 22.947578,
+      "width_target": 380.0,
+      "height": 182.465251,
+      "height_velocity": 16.560107,
+      "height_target": 184.0
+    },
+    {
+      "frame": 30,
+      "t": 0.5,
+      "width": 378.309536,
+      "width_velocity": 28.451718,
+      "width_target": 380.0,
+      "height": 182.780078,
+      "height_velocity": 20.532167,
+      "height_target": 184.0
+    },
+    {
+      "frame": 31,
+      "t": 0.516667,
+      "width": 378.79953,
+      "width_velocity": 29.677099,
+      "width_target": 380.0,
+      "height": 183.133682,
+      "height_velocity": 21.416463,
+      "height_target": 184.0
+    },
+    {
+      "frame": 32,
+      "t": 0.533333,
+      "width": 379.280354,
+      "width_velocity": 27.625586,
+      "width_target": 380.0,
+      "height": 183.480668,
+      "height_velocity": 19.93599,
+      "height_target": 184.0
+    },
+    {
+      "frame": 33,
+      "t": 0.55,
+      "width": 379.706539,
+      "width_velocity": 23.362178,
+      "width_target": 380.0,
+      "height": 183.788224,
+      "height_velocity": 16.859304,
+      "height_target": 184.0
+    },
+    {
+      "frame": 34,
+      "t": 0.566667,
+      "width": 380.050002,
+      "width_velocity": 17.892382,
+      "width_target": 380.0,
+      "height": 184.036084,
+      "height_velocity": 12.912028,
+      "height_target": 184.0
+    },
+    {
+      "frame": 35,
+      "t": 0.583333,
+      "width": 380.298977,
+      "width_velocity": 12.303496,
+      "width_target": 380.0,
+      "height": 184.215757,
+      "height_velocity": 8.878812,
+      "height_target": 184.0
+    },
+    {
+      "frame": 36,
+      "t": 0.6,
+      "width": 380.46271,
+      "width_velocity": 7.637749,
+      "width_target": 380.0,
+      "height": 184.333915,
+      "height_velocity": 5.511778,
+      "height_target": 184.0
+    },
+    {
+      "frame": 37,
+      "t": 0.616667,
+      "width": 380.556527,
+      "width_velocity": 3.879823,
+      "width_target": 380.0,
+      "height": 184.401618,
+      "height_velocity": 2.799872,
+      "height_target": 184.0
+    },
+    {
+      "frame": 38,
+      "t": 0.633333,
+      "width": 380.595106,
+      "width_velocity": 0.971405,
+      "width_target": 380.0,
+      "height": 184.429458,
+      "height_velocity": 0.701014,
+      "height_target": 184.0
+    },
+    {
+      "frame": 39,
+      "t": 0.65,
+      "width": 380.591895,
+      "width_velocity": -1.173746,
+      "width_target": 380.0,
+      "height": 184.427141,
+      "height_velocity": -0.847033,
+      "height_target": 184.0
+    },
+    {
+      "frame": 40,
+      "t": 0.666667,
+      "width": 380.558755,
+      "width_velocity": -2.657489,
+      "width_target": 380.0,
+      "height": 184.403225,
+      "height_velocity": -1.917776,
+      "height_target": 184.0
+    },
+    {
+      "frame": 41,
+      "t": 0.683333,
+      "width": 380.505787,
+      "width_velocity": -3.587629,
+      "width_target": 380.0,
+      "height": 184.365001,
+      "height_velocity": -2.589011,
+      "height_target": 184.0
+    },
+    {
+      "frame": 42,
+      "t": 0.7,
+      "width": 380.441299,
+      "width_velocity": -4.070636,
+      "width_target": 380.0,
+      "height": 184.318463,
+      "height_velocity": -2.937572,
+      "height_target": 184.0
+    },
+    {
+      "frame": 43,
+      "t": 0.716667,
+      "width": 380.371872,
+      "width_velocity": -4.206475,
+      "width_target": 380.0,
+      "height": 184.268362,
+      "height_velocity": -3.035601,
+      "height_target": 184.0
+    },
+    {
+      "frame": 44,
+      "t": 0.733333,
+      "width": 380.302505,
+      "width_velocity": -4.085219,
+      "width_target": 380.0,
+      "height": 184.218303,
+      "height_velocity": -2.948096,
+      "height_target": 184.0
+    },
+    {
+      "frame": 45,
+      "t": 0.75,
+      "width": 380.236794,
+      "width_velocity": -3.785126,
+      "width_target": 380.0,
+      "height": 184.170882,
+      "height_velocity": -2.731534,
+      "height_target": 184.0
+    },
+    {
+      "frame": 46,
+      "t": 0.766667,
+      "width": 380.177138,
+      "width_velocity": -3.371869,
+      "width_target": 380.0,
+      "height": 184.127832,
+      "height_velocity": -2.433308,
+      "height_target": 184.0
+    },
+    {
+      "frame": 47,
+      "t": 0.783333,
+      "width": 380.12495,
+      "width_velocity": -2.898639,
+      "width_target": 380.0,
+      "height": 184.09017,
+      "height_velocity": -2.091801,
+      "height_target": 184.0
+    },
+    {
+      "frame": 48,
+      "t": 0.8,
+      "width": 380.080857,
+      "width_velocity": -2.406864,
+      "width_target": 380.0,
+      "height": 184.058351,
+      "height_velocity": -1.736912,
+      "height_target": 184.0
+    },
+    {
+      "frame": 49,
+      "t": 0.816667,
+      "width": 380.044892,
+      "width_velocity": -1.927347,
+      "width_target": 380.0,
+      "height": 184.032397,
+      "height_velocity": -1.390869,
+      "height_target": 184.0
+    },
+    {
+      "frame": 50,
+      "t": 0.833333,
+      "width": 380.016653,
+      "width_velocity": -1.481632,
+      "width_target": 380.0,
+      "height": 184.012018,
+      "height_velocity": -1.069219,
+      "height_target": 184.0
+    },
+    {
+      "frame": 51,
+      "t": 0.85,
+      "width": 379.995449,
+      "width_velocity": -1.083475,
+      "width_target": 380.0,
+      "height": 183.996716,
+      "height_velocity": -0.781889,
+      "height_target": 184.0
+    },
+    {
+      "frame": 52,
+      "t": 0.866667,
+      "width": 379.980497,
+      "width_velocity": -0.722355,
+      "width_target": 380.0,
+      "height": 183.985926,
+      "height_velocity": -0.521287,
+      "height_target": 184.0
+    },
+    {
+      "frame": 53,
+      "t": 0.883333,
+      "width": 379.971414,
+      "width_velocity": -0.384161,
+      "width_target": 380.0,
+      "height": 183.979371,
+      "height_velocity": -0.27723,
+      "height_target": 184.0
+    },
+    {
+      "frame": 54,
+      "t": 0.9,
+      "width": 379.967564,
+      "width_velocity": -0.096547,
+      "width_target": 380.0,
+      "height": 183.976592,
+      "height_velocity": -0.069673,
+      "height_target": 184.0
+    },
+    {
+      "frame": 55,
+      "t": 0.916667,
+      "width": 379.967954,
+      "width_velocity": 0.125134,
+      "width_target": 380.0,
+      "height": 183.976874,
+      "height_velocity": 0.090303,
+      "height_target": 184.0
+    },
+    {
+      "frame": 56,
+      "t": 0.933333,
+      "width": 379.971433,
+      "width_velocity": 0.276128,
+      "width_target": 380.0,
+      "height": 183.979385,
+      "height_velocity": 0.199267,
+      "height_target": 184.0
+    },
+    {
+      "frame": 57,
+      "t": 0.95,
+      "width": 379.976843,
+      "width_velocity": 0.359966,
+      "width_target": 380.0,
+      "height": 183.983289,
+      "height_velocity": 0.259769,
+      "height_target": 184.0
+    },
+    {
+      "frame": 58,
+      "t": 0.966667,
+      "width": 379.983137,
+      "width_velocity": 0.38594,
+      "width_target": 380.0,
+      "height": 183.987831,
+      "height_velocity": 0.278513,
+      "height_target": 184.0
+    },
+    {
+      "frame": 59,
+      "t": 0.983333,
+      "width": 379.989457,
+      "width_velocity": 0.366662,
+      "width_target": 380.0,
+      "height": 183.992392,
+      "height_velocity": 0.264602,
+      "height_target": 184.0
+    },
+    {
+      "frame": 60,
+      "t": 1.0,
+      "width": 379.995167,
+      "width_velocity": 0.315939,
+      "width_target": 380.0,
+      "height": 183.996513,
+      "height_velocity": 0.227997,
+      "height_target": 184.0
+    },
+    {
+      "frame": 61,
+      "t": 1.016667,
+      "width": 379.999859,
+      "width_velocity": 0.247079,
+      "width_target": 380.0,
+      "height": 183.999898,
+      "height_velocity": 0.178305,
+      "height_target": 184.0
+    },
+    {
+      "frame": 62,
+      "t": 1.033333,
+      "width": 380.003332,
+      "width_velocity": 0.171705,
+      "width_target": 380.0,
+      "height": 184.002404,
+      "height_velocity": 0.123911,
+      "height_target": 184.0
+    },
+    {
+      "frame": 63,
+      "t": 1.05,
+      "width": 380.005641,
+      "width_velocity": 0.109204,
+      "width_target": 380.0,
+      "height": 184.004071,
+      "height_velocity": 0.078807,
+      "height_target": 184.0
+    },
+    {
+      "frame": 64,
+      "t": 1.066667,
+      "width": 380.007009,
+      "width_velocity": 0.058506,
+      "width_target": 380.0,
+      "height": 184.005058,
+      "height_velocity": 0.042221,
+      "height_target": 184.0
+    },
+    {
+      "frame": 65,
+      "t": 1.083333,
+      "width": 380.00763,
+      "width_velocity": 0.018947,
+      "width_target": 380.0,
+      "height": 184.005506,
+      "height_velocity": 0.013673,
+      "height_target": 184.0
+    },
+    {
+      "frame": 66,
+      "t": 1.1,
+      "width": 380.00768,
+      "width_velocity": -0.010529,
+      "width_target": 380.0,
+      "height": 184.0,
+      "height_velocity": 0.0,
+      "height_target": 184.0
+    },
+    {
+      "frame": 67,
+      "t": 1.116667,
+      "width": 380.007316,
+      "width_velocity": -0.031208,
+      "width_target": 380.0,
+      "height": 184.0,
+      "height_velocity": 0.0,
+      "height_target": 184.0
+    },
+    {
+      "frame": 68,
+      "t": 1.133333,
+      "width": 380.006672,
+      "width_velocity": -0.044476,
+      "width_target": 380.0,
+      "height": 184.0,
+      "height_velocity": 0.0,
+      "height_target": 184.0
+    },
+    {
+      "frame": 69,
+      "t": 1.15,
+      "width": 380.005862,
+      "width_velocity": -0.051714,
+      "width_target": 380.0,
+      "height": 184.0,
+      "height_velocity": 0.0,
+      "height_target": 184.0
+    },
+    {
+      "frame": 70,
+      "t": 1.166667,
+      "width": 380.004972,
+      "width_velocity": -0.054233,
+      "width_target": 380.0,
+      "height": 184.0,
+      "height_velocity": 0.0,
+      "height_target": 184.0
+    },
+    {
+      "frame": 71,
+      "t": 1.183333,
+      "width": 380.004073,
+      "width_velocity": -0.053223,
+      "width_target": 380.0,
+      "height": 184.0,
+      "height_velocity": 0.0,
+      "height_target": 184.0
+    },
+    {
+      "frame": 72,
+      "t": 1.2,
+      "width": 380.003213,
+      "width_velocity": -0.049724,
+      "width_target": 380.0,
+      "height": 184.0,
+      "height_velocity": 0.0,
+      "height_target": 184.0
+    },
+    {
+      "frame": 73,
+      "t": 1.216667,
+      "width": 380.002427,
+      "width_velocity": -0.044614,
+      "width_target": 380.0,
+      "height": 184.0,
+      "height_velocity": 0.0,
+      "height_target": 184.0
+    },
+    {
+      "frame": 74,
+      "t": 1.233333,
+      "width": 380.001734,
+      "width_velocity": -0.03861,
+      "width_target": 380.0,
+      "height": 184.0,
+      "height_velocity": 0.0,
+      "height_target": 184.0
+    },
+    {
+      "frame": 75,
+      "t": 1.25,
+      "width": 380.001145,
+      "width_velocity": -0.032275,
+      "width_target": 380.0,
+      "height": 184.0,
+      "height_velocity": 0.0,
+      "height_target": 184.0
+    },
+    {
+      "frame": 76,
+      "t": 1.266667,
+      "width": 380.000661,
+      "width_velocity": -0.026032,
+      "width_target": 380.0,
+      "height": 184.0,
+      "height_velocity": 0.0,
+      "height_target": 184.0
+    },
+    {
+      "frame": 77,
+      "t": 1.283333,
+      "width": 380.000278,
+      "width_velocity": -0.020181,
+      "width_target": 380.0,
+      "height": 184.0,
+      "height_velocity": 0.0,
+      "height_target": 184.0
+    },
+    {
+      "frame": 78,
+      "t": 1.3,
+      "width": 379.999987,
+      "width_velocity": -0.014915,
+      "width_target": 380.0,
+      "height": 184.0,
+      "height_velocity": 0.0,
+      "height_target": 184.0
+    },
+    {
+      "frame": 79,
+      "t": 1.316667,
+      "width": 379.999779,
+      "width_velocity": -0.01024,
+      "width_target": 380.0,
+      "height": 184.0,
+      "height_velocity": 0.0,
+      "height_target": 184.0
+    },
+    {
+      "frame": 80,
+      "t": 1.333333,
+      "width": 380.0,
+      "width_velocity": 0.0,
+      "width_target": 380.0,
+      "height": 184.0,
+      "height_velocity": 0.0,
+      "height_target": 184.0
+    }
+  ]
+}

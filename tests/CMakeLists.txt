@@ -33,6 +33,23 @@ if(Qt6Test_FOUND)
     endif()
     add_test(NAME test_motion COMMAND test_motion)
     set_tests_properties(test_motion PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
+
+    add_executable(test_golden
+        test_golden.cpp
+        ${CMAKE_SOURCE_DIR}/src/sourcespring.cpp
+        ${CMAKE_SOURCE_DIR}/src/sourcespring.h
+    )
+    target_include_directories(test_golden PRIVATE ${CMAKE_SOURCE_DIR}/src)
+    target_compile_definitions(test_golden PRIVATE GOLDEN_DIR="${CMAKE_SOURCE_DIR}/golden")
+    target_link_libraries(test_golden PRIVATE
+        Qt6::Core
+        Qt6::Test
+    )
+    if(CMAKE_CXX_COMPILER_ID MATCHES "GNU|Clang")
+        target_compile_options(test_golden PRIVATE -Wall -Wextra -Wpedantic)
+    endif()
+    add_test(NAME test_golden COMMAND test_golden)
+    set_tests_properties(test_golden PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
 else()
     message(STATUS "Qt6::Test not found; skipping test_core")
 endif()
@@ -65,6 +82,14 @@ if(QMLTESTRUNNER_EXECUTABLE)
             -input "${CMAKE_CURRENT_SOURCE_DIR}/tst_theme.qml"
     )
     set_tests_properties(tst_theme PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
+
+    add_test(NAME tst_menu
+        COMMAND "${QMLTESTRUNNER_EXECUTABLE}"
+            -platform offscreen
+            -import "${CMAKE_SOURCE_DIR}/qml"
+            -input "${CMAKE_CURRENT_SOURCE_DIR}/tst_menu.qml"
+    )
+    set_tests_properties(tst_menu PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
 else()
     message(STATUS "qmltestrunner not found; skipping tst_theme")
 endif()

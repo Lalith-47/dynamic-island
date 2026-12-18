@@ -42,8 +42,8 @@ Window {
         : 42
     readonly property int pad: 12
 
-    width: Math.round((targetW + pad * 2) * uiScale)
-    height: Math.round((targetH + pad * 2) * uiScale)
+    width: Math.round(Math.max(targetW + pad * 2, ctxMenu.visible ? 560 : 0) * uiScale)
+    height: Math.round(Math.max(targetH + pad * 2, ctxMenu.visible ? 420 : 0) * uiScale)
 
     // Layer-shell configuration
     LayerShell.Window.layer: LayerShell.Window.LayerOverlay
@@ -52,7 +52,9 @@ Window {
     LayerShell.Window.exclusionZone: -1
     LayerShell.Window.wantsToBeOnActiveScreen: false
     LayerShell.Window.screen: screenInfo.primaryScreen
-    LayerShell.Window.keyboardInteractivity: LayerShell.Window.KeyboardInteractivityNone
+    LayerShell.Window.keyboardInteractivity: ctxMenu.visible
+        ? LayerShell.Window.KeyboardInteractivityOnDemand
+        : LayerShell.Window.KeyboardInteractivityNone
     LayerShell.Window.scope: "dynamic-island"
 
     // ---------- backend controllers ----------
@@ -146,20 +148,20 @@ Window {
         onTriggered: win.nowDate = new Date()
     }
 
-    // Auto-collapse timer after mouse leaves (if not pinned)
+    // Auto-collapse timer after mouse leaves (if not pinned and menu is closed)
     Timer {
         id: collapseTimer
         interval: 380
         repeat: false
         onTriggered: {
-            if (!win.pinnedOpen && !shellHover.hovered) {
+            if (!win.pinnedOpen && !shellHover.hovered && !ctxMenu.visible) {
                 win.expanded = false;
             }
         }
     }
 
-    // Fullscreen & user-hide handling
-    readonly property bool shouldHide: win.userHidden || (fullscreen.active && !shellHover.hovered)
+    // Fullscreen & user-hide handling (suspended while context menu is open!)
+    readonly property bool shouldHide: !ctxMenu.visible && (win.userHidden || (fullscreen.active && !shellHover.hovered))
 
     function formatTimeSec(us) {
         const s = Math.max(0, Math.floor(us / 1000000));
@@ -236,8 +238,9 @@ Window {
 
         TapHandler {
             acceptedButtons: Qt.RightButton
-            onTapped: (eventPoint) => {
-                ctxMenu.popup();
+            onTapped: {
+                collapseTimer.stop();
+                ctxMenu.openMenu(Math.max(12, win.width * 0.5 - 110), 48);
             }
         }
 
@@ -369,55 +372,44 @@ Window {
         }
     }
 
-    // ---------- Persisted Right-Click Context Menu ----------
-    QQC2.Menu {
+    // ---------- In-Scene Persisted Context Menu (NO Wayland popup vanish!) ----------
+    IslandContextMenu {
         id: ctxMenu
-        QQC2.MenuItem {
-            text: win.pinnedOpen ? "Unpin Expanded" : "Pin Open"
-            onTriggered: {
-                win.pinnedOpen = !win.pinnedOpen;
-                config.pinnedOpen = win.pinnedOpen;
-                if (win.pinnedOpen) win.expanded = true;
-            }
+        anchors.fill: parent
+        pinnedOpen: win.pinnedOpen
+        activePage: win.activePage
+        shapeStyle: win.effectiveShape
+        themeId: config.themeId || "obsidian"
+        bgOpacity: config.opacity
+        isLight: win.isLightTheme
+        fontFamily: win.fontFam
+        lyricsCacheCount: lyrics.cacheCount
+        lyricsCacheMb: lyrics.cacheBytes / (1024.0 * 1024.0)
+
+        onHideIslandRequested: win.userHidden = true
+        onTogglePinRequested: (pinned) => {
+            win.pinnedOpen = pinned;
+            config.pinnedOpen = pinned;
+            if (pinned) win.expanded = true;
         }
-        QQC2.MenuSeparator {}
-        QQC2.Menu {
-            title: "Dashboard"
-            QQC2.MenuItem { text: "Media Player"; onTriggered: { win.activePage = 0; win.expanded = true; } }
-            QQC2.MenuItem { text: "Calendar"; onTriggered: { win.activePage = 1; win.expanded = true; } }
-            QQC2.MenuItem { text: "Weather"; onTriggered: { win.activePage = 2; win.expanded = true; } }
-            QQC2.MenuItem { text: "Hardware Monitor"; onTriggered: { win.activePage = 3; win.expanded = true; } }
-            QQC2.MenuItem { text: "Performance Strip"; onTriggered: { win.activePage = 4; win.expanded = true; } }
+        onDashboardSelected: (idx) => {
+            win.activePage = idx;
+            win.expanded = true;
         }
-        QQC2.Menu {
-            title: "Shape Style"
-            QQC2.MenuItem { text: "Pill (Default)"; onTriggered: config.shapeStyle = "pill" }
-            QQC2.MenuItem { text: "Notch (Top Flush)"; onTriggered: config.shapeStyle = "notch" }
-            QQC2.MenuItem { text: "Plasma (Rounded)"; onTriggered: config.shapeStyle = "plasma" }
+        onShapeStyleSelected: (shape) => {
+            config.shapeStyle = shape;
         }
-        QQC2.Menu {
-            title: "Theme"
-            QQC2.MenuItem { text: "Obsidian"; onTriggered: config.themeId = "obsidian" }
-            QQC2.MenuItem { text: "Graphite"; onTriggered: config.themeId = "graphite" }
-            QQC2.MenuItem { text: "Slate"; onTriggered: config.themeId = "slate" }
-            QQC2.MenuItem { text: "Nord"; onTriggered: config.themeId = "nord" }
-            QQC2.MenuItem { text: "Evergreen"; onTriggered: config.themeId = "evergreen" }
-            QQC2.MenuItem { text: "Espresso"; onTriggered: config.themeId = "espresso" }
-            QQC2.MenuItem { text: "Plum"; onTriggered: config.themeId = "plum" }
-            QQC2.MenuItem { text: "Porcelain (Light)"; onTriggered: config.themeId = "porcelain" }
+        onThemeSelected: (tid) => {
+            config.themeId = tid;
         }
-        QQC2.MenuSeparator {}
-        QQC2.MenuItem {
-            text: "Settings…"
-            onTriggered: {
-                settingsWindow.show();
-                settingsWindow.raise();
-                settingsWindow.requestActivate();
-            }
+        onTransparencySelected: (op) => {
+            config.opacity = op;
         }
-        QQC2.MenuItem {
-            text: "Hide Island (Ctrl+Alt+D)"
-            onTriggered: win.userHidden = true
+        onClearLyricsCacheRequested: lyrics.clearCache()
+        onSettingsRequested: {
+            settingsWindow.show();
+            settingsWindow.raise();
+            settingsWindow.requestActivate();
         }
     }
 }
