@@ -260,7 +260,8 @@ static void saveEntry(const char *key, const QVariant &value)
     KConfigGroup group = KSharedConfig::openConfig(QStringLiteral("dynamicislandrc"))
                              ->group(QStringLiteral("General"));
     group.writeEntry(key, value);
-    group.syncNow();
+    // Debounced async flush prevents GUI-thread disk stalls during slider drags.
+    group.syncLater();
 }
 
 void IslandConfig::setColorMode(int mode)

@@ -267,19 +267,43 @@ IslandSurface {
             MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: card.previousClicked() }
         }
 
-        // Play/Pause (44x44)
+        // Play/Pause (44x44) — animated morph, hover highlight, and press feedback
         Rectangle {
+            id: playPauseBtn
             x: 190 - 22
             anchors.verticalCenter: parent.verticalCenter
             width: 44
             height: 44
             radius: 22
-            color: card.isLight ? Qt.rgba(0, 0, 0, 0.09) : Qt.rgba(1, 1, 1, 0.095)
+            color: playPauseMouse.containsMouse
+                ? (card.isLight ? Qt.rgba(0, 0, 0, 0.14) : Qt.rgba(1, 1, 1, 0.16))
+                : (card.isLight ? Qt.rgba(0, 0, 0, 0.09) : Qt.rgba(1, 1, 1, 0.095))
+            scale: playPauseMouse.pressed ? 0.87 : (playPauseMouse.containsMouse ? 1.05 : 1.0)
+
+            Behavior on scale { NumberAnimation { duration: 150; easing.type: Easing.OutBack } }
+            Behavior on color { ColorAnimation { duration: 120 } }
 
             Canvas {
+                id: playPauseCanvas
                 anchors.centerIn: parent
                 width: 14
                 height: 14
+                property real morphScale: 1.0
+                scale: morphScale
+
+                SequentialAnimation {
+                    id: playPausePop
+                    NumberAnimation { target: playPauseCanvas; property: "morphScale"; to: 0.72; duration: 70; easing.type: Easing.InQuad }
+                    ScriptAction { script: playPauseCanvas.requestPaint() }
+                    NumberAnimation { target: playPauseCanvas; property: "morphScale"; to: 1.0; duration: 180; easing.type: Easing.OutBack; easing.overshoot: 1.4 }
+                }
+
+                Connections {
+                    target: card
+                    function onPlayingChanged() { playPausePop.restart(); }
+                    function onMediaAccentChanged() { playPauseCanvas.requestPaint(); }
+                }
+
                 onPaint: {
                     const ctx = getContext("2d");
                     ctx.reset();
@@ -297,7 +321,13 @@ IslandSurface {
                     }
                 }
             }
-            MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: card.playPauseClicked() }
+            MouseArea {
+                id: playPauseMouse
+                anchors.fill: parent
+                hoverEnabled: true
+                cursorShape: Qt.PointingHandCursor
+                onClicked: card.playPauseClicked()
+            }
         }
 
         // Next (32x32)

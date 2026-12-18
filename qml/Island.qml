@@ -21,6 +21,8 @@ Window {
     property bool userHidden: false
     property bool hoverOnlyMode: false    // hidden until mouse moves to top hot-zone
     property bool glassTexture: false     // false = flat Windhawk material, true = specular glass sheen
+    property int hoverMargin: 6           // extra tracking margin L/R/T (px)
+    property int hoverBottomMargin: 14    // extra tracking margin below pill (px)
     property int traySection: -1          // retained for screenshot CLI compat
     property date nowDate: new Date()
     property real pageSlideOffset: 0      // bounce slide offset during tab switch
@@ -158,16 +160,26 @@ Window {
         onTriggered: win.nowDate = new Date()
     }
 
-    // Collapse promptly when pointer moves away (unless pinned, menu, or settings open)
+    // Collapse with 250ms hysteresis so boundary jitter never flickers.
+    // Re-entering cancels collapse immediately with zero jump.
     Timer {
         id: collapseTimer
-        interval: 90
+        interval: 250
         repeat: false
         onTriggered: {
             if (!win.pinnedOpen && !shellHover.hovered && !ctxMenu.visible && !settingsWindow.visible) {
                 win.expanded = false;
+                maskShrinkTimer.restart();
             }
         }
+    }
+
+    // Delay shrinking the input mask until after the collapse animation finishes.
+    Timer {
+        id: maskShrinkTimer
+        interval: 340
+        repeat: false
+        onTriggered: win.syncBlurRegion()
     }
 
     // Cooldown timer so one trackpad/mouse flick switches EXACTLY ONE tab
@@ -178,18 +190,28 @@ Window {
         onTriggered: win.scrollAccum = 0
     }
 
-    // Live KWin Wayland backdrop blur: strictly clipped to the rounded capsule
-    // and completely disabled on the compact pill or when hidden/closed (zero halo box!).
+    // Live KWin Wayland backdrop blur + stable hysteresis hit region.
+    // - Collapsed: pill + hoverMargin (6px L/R/T) + hoverBottomMargin (14px bottom)
+    // - Hover-only & hidden: thin top-center hot-zone (200 x 18px) so pointer always reveals it
+    // - Expanded: grows immediately; shrinks only after collapse + maskShrinkTimer
     function syncBlurRegion() {
-        const active = Boolean(config.blurEnabled) && win.expanded && !win.shouldHide && win.visible && !ctxMenu.visible;
-        if (!active) {
+        const isHiddenHoverOnly = win.hoverOnlyMode && !shellHover.hovered && !win.expanded && !ctxMenu.visible && !settingsWindow.visible;
+        const activeBlur = Boolean(config.blurEnabled) && win.expanded && !win.shouldHide && win.visible && !ctxMenu.visible;
+
+        if (!activeBlur) {
             screenInfo.setBlurRegion(win, false, 0, 0, 0, 0, 0);
             if (!ctxMenu.visible && win.width > 0 && win.height > 0) {
-                const cw = Math.round(shellRoot.width * win.uiScale);
-                const ch = Math.round(shellRoot.height * win.uiScale);
-                const cx = Math.round((win.width - cw) * 0.5);
-                const cy = Math.round((win.height - ch) * 0.5);
-                screenInfo.setInputMask(win, cx, cy, cw, ch);
+                if (isHiddenHoverOnly) {
+                    const hw = Math.round(200 * win.uiScale);
+                    const hh = Math.round((4 + win.hoverBottomMargin) * win.uiScale);
+                    screenInfo.setInputMask(win, Math.round((win.width - hw) * 0.5), 0, hw, hh);
+                } else {
+                    const cw = Math.round((win.targetW + win.hoverMargin * 2) * win.uiScale);
+                    const ch = Math.round((win.targetH + win.hoverMargin + win.hoverBottomMargin) * win.uiScale);
+                    const cx = Math.max(0, Math.round((win.width - cw) * 0.5));
+                    const cy = Math.max(0, Math.round((win.height - ch) * 0.5));
+                    screenInfo.setInputMask(win, cx, cy, Math.min(win.width, cw), Math.min(win.height, ch));
+                }
             }
             return;
         }
@@ -286,10 +308,12 @@ Window {
             onHoveredChanged: {
                 if (hovered) {
                     collapseTimer.stop();
+                    maskShrinkTimer.stop();
                     if (config.hoverToOpen) {
                         win.expanded = true;
+                        win.syncBlurRegion();
                     }
-                } else if (!win.pinnedOpen) {
+                } else if (!win.pinnedOpen && !ctxMenu.visible && !settingsWindow.visible) {
                     collapseTimer.restart();
                 }
             }
