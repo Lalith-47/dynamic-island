@@ -21,6 +21,7 @@
 #include "filetraycontroller.h"
 #include "fullscreencontroller.h"
 #include "hardwaremonitor.h"
+#include "hotkeycontroller.h"
 #include "islandconfig.h"
 #include "islandscreen.h"
 #include "jobprogresscontroller.h"
@@ -72,6 +73,7 @@ int main(int argc, char *argv[])
     qmlRegisterType<FileTrayController>("org.kde.dynamicisland", 1, 0, "FileTrayController");
     qmlRegisterType<FullscreenController>("org.kde.dynamicisland", 1, 0, "FullscreenController");
     qmlRegisterType<HardwareMonitor>("org.kde.dynamicisland", 1, 0, "HardwareMonitor");
+    qmlRegisterType<HotkeyController>("org.kde.dynamicisland", 1, 0, "HotkeyController");
     qmlRegisterType<JobProgressController>("org.kde.dynamicisland", 1, 0, "JobProgressController");
     qmlRegisterType<LiveActivityController>("org.kde.dynamicisland", 1, 0, "LiveActivityController");
     qmlRegisterType<LyricsController>("org.kde.dynamicisland", 1, 0, "LyricsController");

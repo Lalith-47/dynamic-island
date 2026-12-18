@@ -140,6 +140,17 @@ Window {
         id: hardware
         active: win.expanded && !screenInfo.windowsSuspended
     }
+    HotkeyController {
+        id: hotkeys
+        onToggleVisibleRequested: {
+            win.visible = !win.visible;
+        }
+        onQuickLookupRequested: {
+            win.expanded = true;
+            settingsWindow.show();
+            settingsWindow.raise();
+        }
+    }
     PrivacyMonitor {
         id: privacy
         suspended: screenInfo.windowsSuspended

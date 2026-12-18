@@ -14,8 +14,9 @@ display, and starts automatically at login.
 
 ![Appearance settings](docs/screenshot-settings.jpg)
 
-For the codebase audit and clean-room design specification, see
-[AUDIT.md](AUDIT.md) and [DESIGN.md](DESIGN.md).
+For the codebase audit, clean-room design specification, feature parity matrix, and
+user guide, see [AUDIT.md](AUDIT.md), [DESIGN.md](DESIGN.md),
+[PARITY.md](PARITY.md), and [USAGE.md](USAGE.md).
 
 ## Behaviour
 
@@ -197,10 +198,49 @@ scaling & typography (`uiScale`, `fontScale`, `fontFamily`, `clock24Hour`,
 `notificationDirection`, `disableNotificationPopups`,
 `allowNotificationServerFallback`).
 
+## v0.2.0 Feature Matrix
+
+| Feature | Status | Why / Notes |
+|---|---|---|
+| **Core overlay, 8 themes + Porcelain, custom `#RRGGBBAA`, `Pill`/`Notch`/`Plasma` shapes** | done | Flat-material `Theme.qml` singleton on `LayerShellQt`. |
+| **Independent `uiScale` / `fontScale`, fonts, clock/date, animation presets** | done | Persisted in `~/.config/dynamicislandrc` with live reload. |
+| **Global shortcuts (`Ctrl+Alt+D` hide/show, `Ctrl+Alt+Space` Quick Lookup)** | done | Via `KF6::GlobalAccel` (`HotkeyController`). |
+| **MPRIS2 media, progress/seeking, ambient art glow, 5-bar waveform** | done | `MprisController`, `AudioMonitor`, `KWinFocusHelper`. |
+| **Calendar, Hardware monitor (`i915`/`xe`), File Tray, Clipboard, Privacy dots** | done | Event-driven clipboard with in-memory thumbnails; ref-only file tray. |
+| **Lyrics (`lrclib.net`), Weather (`wttr.in`), Quick Lookup** | done | Strictly **opt-in (OFF by default)**; zero network traffic while disabled. |
+| **Developer Live Activities D-Bus + `dynamic-island-cli`** | done | `org.kde.DynamicIsland` `/Activities` (`push`, `update`, `dismiss`, `clear`). |
+| **System tray (Audio, BT, Wi-Fi, Power/`tlp`/PPD, StatusNotifier)** | done | Graceful degradation when optional services are missing. |
+| **Notifications feed & DND** | done | Passive `BecomeMonitor` default; server fallback opt-in. |
+| **Standalone `SettingsWindow` (6 tabs + live preview)** | done | Alongside compact `ExpandedView` tabs. |
+| **Backdrop blur / Acrylic** | partial | KWin `org_kde_kwin_blur` (`KWindowEffects::enableBlurBehind`), not Windows DWM acrylic. |
+| **Target FPS setting** | partial | Wayland compositor-paced (`60 Hz` on `eDP-1`); acts as a cap only. |
+| **Battery charge limit (`60 / 80 / 95`)** | partial | Reads `BAT0`/`BAT1`; writing requires user-configured `chargeLimitCommand` (no silent `sudo`). |
+| **12-locale i18n `.ts` scaffolding** | partial | Qt Linguist files under `translations/`; runtime loader pending. |
+| **Shazam / audio fingerprinting** | skipped | Unofficial/undocumented API; omitted for reliability and ToS. |
+| **Steam game cover fetching** | skipped | External scraping/API outside core desktop scope. |
+| **Windows-specific APIs (DWM, WinRT, `SetWindowDisplayAffinity`)** | skipped | Not applicable on KDE Plasma 6 / Wayland; island stays visible in captures. |
+
+See [PARITY.md](PARITY.md) for full details.
+
+## Developer CLI (`dynamic-island-cli`)
+
+Push, update, or dismiss Live Activities from any script or terminal:
+
+```bash
+dynamic-island-cli push --id build --title "Compiling" --progress 0.4 --icon utilities-terminal
+dynamic-island-cli update --id build --title "Linking" --progress 0.85
+dynamic-island-cli dismiss --id build
+dynamic-island-cli clear
+```
+
 ## Documentation
 
 - [AUDIT.md](AUDIT.md) — Phase 0 full codebase & environment audit
 - [DESIGN.md](DESIGN.md) — Clean-room design specification
+- [PARITY.md](PARITY.md) — Feature-by-feature parity matrix vs. Windhawk v1.5.0
+- [USAGE.md](USAGE.md) — Settings, themes, shortcuts, CLI, privacy, systemd & rollback guide
+- [DECISIONS.md](DECISIONS.md) — Autonomous engineering decisions and rationale
+- [CREDITS.md](CREDITS.md) — Upstream attributions and licenses
 - [CHANGELOG.md](CHANGELOG.md) — Release notes
 - [CONTRIBUTING.md](CONTRIBUTING.md) — Build, test, style, and PR guidelines
 - [SECURITY.md](SECURITY.md) — Threat model and vulnerability reporting

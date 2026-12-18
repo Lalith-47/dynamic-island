@@ -26,6 +26,9 @@ class PowerController : public QObject
     Q_PROPERTY(QStringList profiles READ profiles NOTIFY profileChanged)
     Q_PROPERTY(bool manualBlock READ manualBlock NOTIFY manualBlockChanged)
     Q_PROPERTY(QVariantList inhibitors READ inhibitors NOTIFY inhibitorsChanged)
+    Q_PROPERTY(int chargeLimitThreshold READ chargeLimitThreshold NOTIFY chargeLimitThresholdChanged)
+    Q_PROPERTY(QString chargeLimitCommand READ chargeLimitCommand WRITE setChargeLimitCommand NOTIFY chargeLimitCommandChanged)
+    Q_PROPERTY(bool tlpActive READ tlpActive NOTIFY tlpActiveChanged)
 
 public:
     explicit PowerController(QObject *parent = nullptr);
@@ -43,10 +46,15 @@ public:
     QStringList profiles() const { return m_profiles; }
     bool manualBlock() const { return m_manualCookie != 0; }
     QVariantList inhibitors() const { return m_inhibitors; }
+    int chargeLimitThreshold() const { return m_chargeLimitThreshold; }
+    QString chargeLimitCommand() const { return m_chargeLimitCommand; }
+    void setChargeLimitCommand(const QString &command);
+    bool tlpActive() const { return m_tlpActive; }
 
     Q_INVOKABLE void setProfile(const QString &profile);
     Q_INVOKABLE void setManualBlock(bool enabled);
     Q_INVOKABLE void unblockInhibitor(const QString &who, const QString &why);
+    Q_INVOKABLE bool applyChargeLimit(int percent);
     Q_INVOKABLE void refresh();
     Q_INVOKABLE void openSettings();
 
@@ -55,6 +63,10 @@ Q_SIGNALS:
     void profileChanged();
     void manualBlockChanged();
     void inhibitorsChanged();
+    void chargeLimitThresholdChanged();
+    void chargeLimitCommandChanged();
+    void tlpActiveChanged();
+    void chargeLimitStatusChanged(const QString &status);
 
 private slots:
     void onUPowerPropertiesChanged(const QString &interface, const QVariantMap &changed,
@@ -68,6 +80,7 @@ private:
     void readBattery();
     void readProfile();
     void readInhibitions();
+    void readChargeLimitState();
 
     bool m_hasBattery = false;
     int m_batteryPercent = 0;
@@ -81,4 +94,7 @@ private:
     QStringList m_profiles;
     QVariantList m_inhibitors;
     uint m_manualCookie = 0;
+    int m_chargeLimitThreshold = -1;
+    QString m_chargeLimitCommand;
+    bool m_tlpActive = false;
 };

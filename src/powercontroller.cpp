@@ -8,7 +8,9 @@
 #include <QDBusPendingCallWatcher>
 #include <QDBusReply>
 #include <QDBusVariant>
+#include <QFile>
 #include <QProcess>
+#include <QStandardPaths>
 #include <QTimer>
 #include <QVariantMap>
 
@@ -46,6 +48,31 @@ QVariant unwrapVariant(const QVariant &value)
     return value;
 }
 
+int readChargeLimitThresholdFromSysfs()
+{
+    const QStringList candidates = {
+        QStringLiteral("/sys/class/power_supply/BAT0/charge_control_end_threshold"),
+        QStringLiteral("/sys/class/power_supply/BAT1/charge_control_end_threshold"),
+    };
+    for (const QString &path : candidates) {
+        QFile file(path);
+        if (!file.open(QIODevice::ReadOnly | QIODevice::Text)) {
+            continue;
+        }
+        bool ok = false;
+        const int value = QString::fromUtf8(file.readAll()).trimmed().toInt(&ok);
+        if (ok && value >= 0 && value <= 100) {
+            return value;
+        }
+    }
+    return -1;
+}
+
+bool detectTlpActive()
+{
+    return !QStandardPaths::findExecutable(QStringLiteral("tlp")).isEmpty();
+}
+
 } // namespace
 
 PowerController::PowerController(QObject *parent)
@@ -74,6 +101,7 @@ PowerController::PowerController(QObject *parent)
     readBattery();
     readProfile();
     readInhibitions();
+    readChargeLimitState();
 }
 
 PowerController::~PowerController()
@@ -341,11 +369,75 @@ void PowerController::unblockInhibitor(const QString &who, const QString &why)
     QTimer::singleShot(250, this, &PowerController::readInhibitions);
 }
 
+void PowerController::readChargeLimitState()
+{
+    const int threshold = readChargeLimitThresholdFromSysfs();
+    if (threshold != m_chargeLimitThreshold) {
+        m_chargeLimitThreshold = threshold;
+        Q_EMIT chargeLimitThresholdChanged();
+    }
+
+    const bool tlp = detectTlpActive();
+    if (tlp != m_tlpActive) {
+        m_tlpActive = tlp;
+        Q_EMIT tlpActiveChanged();
+    }
+}
+
+void PowerController::setChargeLimitCommand(const QString &command)
+{
+    if (m_chargeLimitCommand == command) {
+        return;
+    }
+    m_chargeLimitCommand = command;
+    Q_EMIT chargeLimitCommandChanged();
+}
+
+bool PowerController::applyChargeLimit(int percent)
+{
+    if (percent != 60 && percent != 80 && percent != 95) {
+        Q_EMIT chargeLimitStatusChanged(
+            QStringLiteral("Unsupported charge limit: %1%").arg(percent));
+        return false;
+    }
+
+    const QString trimmed = m_chargeLimitCommand.trimmed();
+    if (trimmed.isEmpty()) {
+        Q_EMIT chargeLimitStatusChanged(QStringLiteral("Configure chargeLimitCommand first"));
+        return false;
+    }
+
+    QStringList parts = QProcess::splitCommand(trimmed);
+    if (parts.isEmpty()) {
+        Q_EMIT chargeLimitStatusChanged(QStringLiteral("Configure chargeLimitCommand first"));
+        return false;
+    }
+
+    const QString percentStr = QString::number(percent);
+    for (QString &part : parts) {
+        part.replace(QStringLiteral("%1"), percentStr);
+    }
+
+    const QString program = parts.takeFirst();
+    const bool started = QProcess::startDetached(program, parts);
+    if (!started) {
+        Q_EMIT chargeLimitStatusChanged(
+            QStringLiteral("Failed to start charge limit command"));
+        return false;
+    }
+
+    Q_EMIT chargeLimitStatusChanged(
+        QStringLiteral("Applying charge limit: %1%").arg(percent));
+    QTimer::singleShot(1500, this, &PowerController::readChargeLimitState);
+    return true;
+}
+
 void PowerController::refresh()
 {
     readBattery();
     readProfile();
     readInhibitions();
+    readChargeLimitState();
 }
 
 void PowerController::openSettings()

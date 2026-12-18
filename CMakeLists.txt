@@ -13,6 +13,7 @@ list(APPEND CMAKE_MODULE_PATH ${ECM_MODULE_PATH})
 
 find_package(Qt6 6.5 REQUIRED COMPONENTS Core Gui Qml Quick DBus Network)
 find_package(KF6Config REQUIRED)
+find_package(KF6GlobalAccel REQUIRED)
 find_package(KF6WindowSystem REQUIRED)
 find_package(LayerShellQt REQUIRED)
 
@@ -32,6 +33,7 @@ add_executable(dynamic-island
     src/filetraycontroller.cpp
     src/fullscreencontroller.cpp
     src/hardwaremonitor.cpp
+    src/hotkeycontroller.cpp
     src/islandconfig.cpp
     src/islandscreen.cpp
     src/jobprogresscontroller.cpp
@@ -67,6 +69,7 @@ target_link_libraries(dynamic-island PRIVATE
     Qt6::DBus
     Qt6::Network
     KF6::ConfigCore
+    KF6::GlobalAccel
     KF6::WindowSystem
     LayerShellQt::Interface
 )
