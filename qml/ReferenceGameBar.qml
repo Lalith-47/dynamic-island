@@ -1,11 +1,11 @@
 pragma ComponentBehavior: Bound
 import QtQuick
 
-// Exact Windhawk v1.5.0 Game Bar Strip (gamebar-v2.png, ~436x67 logical horizontal capsule).
+// 2x2 Performance dashboard matching the shared 380x184 expanded island footprint.
 IslandSurface {
     id: bar
 
-    property int fpsValue: 144
+    property int fpsValue: 60
     property real cpuPct: 34
     property real ramPct: 78
     property real gpuPct: 93
@@ -19,96 +19,122 @@ IslandSurface {
         return bar.baseAccent;
     }
 
-    width: 436
-    height: 67
+    width: 380
+    height: 184
     accentColor: bar.baseAccent
-    bloomStrength: 0.055
+    bloomStrength: 0.075
     depthStrength: 0.060
-    showDots: false
+    showDots: true
+    tabCount: 5
+    activeTab: 4
 
     Row {
-        anchors.centerIn: parent
+        x: 22
+        y: 13
+        width: bar.width - 54
         spacing: 8
+
+        Text {
+            text: "Performance"
+            textFormat: Text.PlainText
+            font.family: bar.fontFamily
+            font.pixelSize: 14
+            font.weight: Font.Bold
+            color: bar.isLight ? "#14161A" : "#FFFFFF"
+        }
+
+        Text {
+            text: "·  " + bar.fpsValue + " Hz"
+            textFormat: Text.PlainText
+            font.family: bar.fontFamily
+            font.pixelSize: 12
+            font.weight: Font.DemiBold
+            color: bar.isLight ? "#5B6270" : Qt.rgba(0.68, 0.68, 0.72, 0.78)
+            anchors.verticalCenter: parent.verticalCenter
+        }
+    }
+
+    Grid {
+        x: 22
+        y: 40
+        columns: 2
+        columnSpacing: 10
+        rowSpacing: 10
 
         Repeater {
             model: [
-                { icon: "fps", label: "FPS", value: String(bar.fpsValue), pct: -1, hasBar: false },
-                { icon: "cpu", label: "CPU", value: Math.round(bar.cpuPct) + "%", pct: bar.cpuPct, hasBar: true },
-                { icon: "ram", label: "RAM", value: Math.round(bar.ramPct) + "%", pct: bar.ramPct, hasBar: true },
-                { icon: "gpu", label: "GPU", value: Math.round(bar.gpuPct) + "%", pct: bar.gpuPct, hasBar: true },
-                { icon: "disk", label: "DISK", value: Math.round(bar.diskPct) + "%", pct: bar.diskPct, hasBar: true }
+                { icon: "cpu", label: "CPU", value: Math.round(bar.cpuPct) + "%", pct: bar.cpuPct },
+                { icon: "ram", label: "RAM", value: Math.round(bar.ramPct) + "%", pct: bar.ramPct },
+                { icon: "gpu", label: "GPU", value: Math.round(bar.gpuPct) + "%", pct: bar.gpuPct },
+                { icon: "disk", label: "DISK", value: Math.round(bar.diskPct) + "%", pct: bar.diskPct }
             ]
             delegate: Rectangle {
                 id: cell
                 required property var modelData
-                readonly property color tint: modelData.hasBar ? bar.thresholdColor(modelData.pct) : bar.baseAccent
-                width: 77
-                height: 49
-                radius: 11
+                readonly property color tint: bar.thresholdColor(modelData.pct)
+                width: 162
+                height: 58
+                radius: 12
                 color: bar.raisedFill
 
                 Canvas {
-                    x: 8
+                    x: 14
                     anchors.verticalCenter: parent.verticalCenter
-                    width: 15
-                    height: 15
+                    width: 18
+                    height: 18
                     onPaint: {
                         const ctx = getContext("2d");
                         ctx.reset();
                         const c = cell.tint.toString();
                         ctx.fillStyle = c;
                         ctx.strokeStyle = c;
-                        ctx.lineWidth = 1.5;
+                        ctx.lineWidth = 1.7;
                         ctx.lineCap = "round";
                         const k = cell.modelData.icon;
-                        if (k === "fps") {
-                            ctx.beginPath(); ctx.arc(7.5, 7.5, 5.5, 0, Math.PI * 2); ctx.stroke();
-                            ctx.beginPath(); ctx.moveTo(7.5, 7.5); ctx.lineTo(10.8, 4.5); ctx.stroke();
-                        } else if (k === "cpu") {
-                            ctx.strokeRect(4, 4, 7, 7);
-                            ctx.fillRect(6, 6, 3, 3);
+                        if (k === "cpu") {
+                            ctx.strokeRect(4.5, 4.5, 9, 9);
+                            ctx.fillRect(7, 7, 4, 4);
                         } else if (k === "ram") {
-                            ctx.strokeRect(2, 4.5, 11, 6);
-                            for (let x = 4; x <= 10; x += 2.2) ctx.fillRect(x, 6, 1.2, 3);
+                            ctx.strokeRect(2.5, 5, 13, 8);
+                            for (let x = 5; x <= 12; x += 2.6) ctx.fillRect(x, 7.2, 1.4, 3.6);
                         } else if (k === "gpu") {
-                            ctx.strokeRect(2, 4, 11, 7);
-                            ctx.beginPath(); ctx.arc(5.5, 7.5, 1.9, 0, Math.PI * 2); ctx.stroke();
+                            ctx.strokeRect(2.5, 4.5, 13, 9);
+                            ctx.beginPath(); ctx.arc(6.8, 9, 2.3, 0, Math.PI * 2); ctx.stroke();
                         } else {
-                            for (let y = 4; y <= 11; y += 3.5) {
-                                ctx.beginPath(); ctx.ellipse(2.5, y - 1.2, 10, 2.8); ctx.stroke();
+                            for (let y = 5; y <= 13; y += 4) {
+                                ctx.beginPath(); ctx.ellipse(3, y - 1.5, 12, 3.2); ctx.stroke();
                             }
                         }
                     }
                 }
 
                 Text {
-                    x: 27
-                    y: 6
+                    x: 42
+                    y: 9
                     text: cell.modelData.label
                     textFormat: Text.PlainText
                     font.family: bar.fontFamily
-                    font.pixelSize: 10
-                    color: bar.isLight ? "#5B6270" : Qt.rgba(0.68, 0.68, 0.72, 0.65)
+                    font.pixelSize: 11
+                    color: bar.isLight ? "#5B6270" : Qt.rgba(0.68, 0.68, 0.72, 0.72)
                 }
 
                 Text {
-                    x: 27
-                    y: 19
+                    x: 42
+                    y: 23
                     text: cell.modelData.value
                     textFormat: Text.PlainText
                     font.family: bar.fontFamily
-                    font.pixelSize: 13
+                    font.pixelSize: 17
                     font.weight: Font.Bold
                     color: bar.isLight ? "#14161A" : "#FFFFFF"
                 }
 
                 Rectangle {
-                    visible: cell.modelData.hasBar
-                    x: 10
-                    y: cell.height - 8
-                    width: cell.width - 20
-                    height: 2.5
-                    radius: 1.25
+                    x: 14
+                    y: cell.height - 9
+                    width: cell.width - 28
+                    height: 3
+                    radius: 1.5
                     color: bar.raisedStrongFill
 
                     Rectangle {

@@ -42,13 +42,9 @@ Window {
         ? Theme.fontFamily
         : "Noto Sans"
 
-    // Surface logical size
-    readonly property real targetW: win.expanded
-        ? (win.activePage === 4 ? 436 : 380)
-        : Math.max(186, idlePill.implicitWidth)
-    readonly property real targetH: win.expanded
-        ? (win.activePage === 4 ? 67 : 184)
-        : 42
+    // Surface logical size — ALL 5 expanded dashboards share the exact 380x184 footprint
+    readonly property real targetW: win.expanded ? 380 : Math.max(186, idlePill.implicitWidth)
+    readonly property real targetH: win.expanded ? 184 : 42
     readonly property int pad: ctxMenu.visible ? 12 : 0
 
     width: Math.round(Math.max(targetW + pad * 2, ctxMenu.visible ? 560 : 0) * uiScale)
@@ -200,7 +196,10 @@ Window {
 
         if (!activeBlur) {
             screenInfo.setBlurRegion(win, false, 0, 0, 0, 0, 0);
-            if (!ctxMenu.visible && win.width > 0 && win.height > 0) {
+            if (ctxMenu.visible) {
+                // Full enlarged window must accept pointer input so every menu item & submenu is clickable!
+                screenInfo.setInputMask(win, 0, 0, win.width, win.height);
+            } else if (win.width > 0 && win.height > 0) {
                 if (isHiddenHoverOnly) {
                     const hw = Math.round(200 * win.uiScale);
                     const hh = Math.round((4 + win.hoverBottomMargin) * win.uiScale);
@@ -545,5 +544,6 @@ Window {
             settingsWindow.raise();
             settingsWindow.requestActivate();
         }
+        onVisibleChanged: win.syncBlurRegion()
     }
 }
