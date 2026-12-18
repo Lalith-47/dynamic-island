@@ -21,8 +21,8 @@ Window {
     property bool userHidden: false
     property bool hoverOnlyMode: false    // hidden until mouse moves to top hot-zone
     property bool glassTexture: false     // false = flat Windhawk material, true = specular glass sheen
-    property int hoverMargin: 6           // extra tracking margin L/R/T (px)
-    property int hoverBottomMargin: 14    // extra tracking margin below pill (px)
+    property int hoverMargin: 24          // Windhawk StripModeLayout::kHoverPadX = 24px (L/R)
+    property int hoverBottomMargin: 14    // Windhawk StripModeLayout::kHoverPadY = 14px (bottom)
     property int traySection: -1          // retained for screenshot CLI compat
     property date nowDate: new Date()
     property real pageSlideOffset: 0      // bounce slide offset during tab switch
@@ -186,10 +186,8 @@ Window {
         onTriggered: win.scrollAccum = 0
     }
 
-    // Live KWin Wayland backdrop blur + stable hysteresis hit region.
-    // - Collapsed: pill + hoverMargin (6px L/R/T) + hoverBottomMargin (14px bottom)
-    // - Hover-only & hidden: thin top-center hot-zone (200 x 18px) so pointer always reveals it
-    // - Expanded: grows immediately; shrinks only after collapse + maskShrinkTimer
+    // Live KWin Wayland backdrop blur + Windhawk top-anchored stable hit region.
+    // The island top edge stays anchored at y=0 (never jumps upward!), and expands downward.
     function syncBlurRegion() {
         const isHiddenHoverOnly = win.hoverOnlyMode && !shellHover.hovered && !win.expanded && !ctxMenu.visible && !settingsWindow.visible;
         const activeBlur = Boolean(config.blurEnabled) && win.expanded && !win.shouldHide && win.visible && !ctxMenu.visible;
@@ -197,7 +195,6 @@ Window {
         if (!activeBlur) {
             screenInfo.setBlurRegion(win, false, 0, 0, 0, 0, 0);
             if (ctxMenu.visible) {
-                // Full enlarged window must accept pointer input so every menu item & submenu is clickable!
                 screenInfo.setInputMask(win, 0, 0, win.width, win.height);
             } else if (win.width > 0 && win.height > 0) {
                 if (isHiddenHoverOnly) {
@@ -206,10 +203,9 @@ Window {
                     screenInfo.setInputMask(win, Math.round((win.width - hw) * 0.5), 0, hw, hh);
                 } else {
                     const cw = Math.round((win.targetW + win.hoverMargin * 2) * win.uiScale);
-                    const ch = Math.round((win.targetH + win.hoverMargin + win.hoverBottomMargin) * win.uiScale);
+                    const ch = Math.round((win.targetH + win.hoverBottomMargin) * win.uiScale);
                     const cx = Math.max(0, Math.round((win.width - cw) * 0.5));
-                    const cy = Math.max(0, Math.round((win.height - ch) * 0.5));
-                    screenInfo.setInputMask(win, cx, cy, Math.min(win.width, cw), Math.min(win.height, ch));
+                    screenInfo.setInputMask(win, cx, 0, Math.min(win.width, cw), Math.min(win.height, ch));
                 }
             }
             return;
@@ -217,12 +213,11 @@ Window {
         const cw = Math.round(shellRoot.width * win.uiScale);
         const ch = Math.round(shellRoot.height * win.uiScale);
         const cx = Math.round((win.width - cw) * 0.5);
-        const cy = Math.round((win.height - ch) * 0.5);
         const rBase = win.effectiveShape === "notch" ? 16
             : (win.effectiveShape === "w11" ? 8
             : (win.effectiveShape === "plasma" ? 14 : Math.min(shellRoot.height * 0.5, 48)));
         const cr = Math.round(rBase * win.uiScale);
-        screenInfo.setBlurRegion(win, true, cx, cy, cw, ch, cr);
+        screenInfo.setBlurRegion(win, true, cx, 0, cw, ch, cr);
     }
 
     Component.onCompleted: syncBlurRegion()
@@ -288,10 +283,12 @@ Window {
         return names[Math.max(0, Math.min(6, d))];
     }
 
-    // ---------- main scaled shell ----------
+    // ---------- main top-anchored scaled shell (expands cleanly DOWNWARD like Windhawk) ----------
     Item {
         id: shellRoot
-        anchors.centerIn: parent
+        anchors.top: parent.top
+        anchors.horizontalCenter: parent.horizontalCenter
+        transformOrigin: Item.Top
         width: win.targetW
         height: win.targetH
         scale: win.shouldHide ? 0.85 : win.uiScale
