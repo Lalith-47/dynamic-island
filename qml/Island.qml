@@ -47,7 +47,7 @@ Window {
     readonly property real targetH: win.expanded
         ? (win.activePage === 4 ? 67 : 184)
         : 42
-    readonly property int pad: 12
+    readonly property int pad: ctxMenu.visible ? 12 : 0
 
     width: Math.round(Math.max(targetW + pad * 2, ctxMenu.visible ? 560 : 0) * uiScale)
     height: Math.round(Math.max(targetH + pad * 2, ctxMenu.visible ? 420 : 0) * uiScale)
@@ -158,10 +158,10 @@ Window {
         onTriggered: win.nowDate = new Date()
     }
 
-    // Auto-collapse timer after mouse leaves (if not pinned, menu closed, and settings closed)
+    // Collapse promptly when pointer moves away (unless pinned, menu, or settings open)
     Timer {
         id: collapseTimer
-        interval: 750
+        interval: 90
         repeat: false
         onTriggered: {
             if (!win.pinnedOpen && !shellHover.hovered && !ctxMenu.visible && !settingsWindow.visible) {
@@ -178,11 +178,19 @@ Window {
         onTriggered: win.scrollAccum = 0
     }
 
-    // Live KWin Wayland backdrop blur clipped strictly to the rounded capsule
+    // Live KWin Wayland backdrop blur: strictly clipped to the rounded capsule
+    // and completely disabled on the compact pill or when hidden/closed (zero halo box!).
     function syncBlurRegion() {
-        const active = Boolean(config.blurEnabled) && !win.shouldHide && win.visible;
+        const active = Boolean(config.blurEnabled) && win.expanded && !win.shouldHide && win.visible && !ctxMenu.visible;
         if (!active) {
             screenInfo.setBlurRegion(win, false, 0, 0, 0, 0, 0);
+            if (!ctxMenu.visible && win.width > 0 && win.height > 0) {
+                const cw = Math.round(shellRoot.width * win.uiScale);
+                const ch = Math.round(shellRoot.height * win.uiScale);
+                const cx = Math.round((win.width - cw) * 0.5);
+                const cy = Math.round((win.height - ch) * 0.5);
+                screenInfo.setInputMask(win, cx, cy, cw, ch);
+            }
             return;
         }
         const cw = Math.round(shellRoot.width * win.uiScale);
@@ -199,6 +207,7 @@ Window {
     Component.onCompleted: syncBlurRegion()
     onWidthChanged: syncBlurRegion()
     onHeightChanged: syncBlurRegion()
+    onExpandedChanged: syncBlurRegion()
     onShouldHideChanged: syncBlurRegion()
     onEffectiveShapeChanged: syncBlurRegion()
     Connections {

@@ -100,6 +100,8 @@ void IslandScreen::setBlurRegion(QQuickWindow *window, bool enabled,
     const qreal r = qMin(static_cast<qreal>(radius), qMin(width, height) * 0.5);
     path.addRoundedRect(QRectF(x, y, width, height), r, r);
     const QRegion region(path.toFillPolygon().toPolygon());
+    window->setMask(region);
+    m_masks.insert(window, QRect(x, y, width, height));
     KWindowEffects::enableBlurBehind(window, true, region);
 }
 
