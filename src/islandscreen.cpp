@@ -2,6 +2,7 @@
 
 #include <KWindowEffects>
 #include <LayerShellQt/Window>
+#include <QPainterPath>
 
 #include <QEvent>
 #include <QGuiApplication>
@@ -83,6 +84,23 @@ void IslandScreen::setBlurEnabled(QQuickWindow *window, bool enabled)
         return;
     }
     KWindowEffects::enableBlurBehind(window, enabled);
+}
+
+void IslandScreen::setBlurRegion(QQuickWindow *window, bool enabled,
+                                 int x, int y, int width, int height, int radius)
+{
+    if (!window) {
+        return;
+    }
+    if (!enabled || width <= 0 || height <= 0) {
+        KWindowEffects::enableBlurBehind(window, false);
+        return;
+    }
+    QPainterPath path;
+    const qreal r = qMin(static_cast<qreal>(radius), qMin(width, height) * 0.5);
+    path.addRoundedRect(QRectF(x, y, width, height), r, r);
+    const QRegion region(path.toFillPolygon().toPolygon());
+    KWindowEffects::enableBlurBehind(window, true, region);
 }
 
 bool IslandScreen::eventFilter(QObject *watched, QEvent *event)

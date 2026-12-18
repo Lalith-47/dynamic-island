@@ -162,8 +162,9 @@ void HardwareMonitor::sampleMemory()
     quint64 cachedKiB = 0;
 
     static const QRegularExpression kWhitespace(QStringLiteral("\\s+"));
-    while (!file.atEnd()) {
-        const QString line = QString::fromUtf8(file.readLine()).trimmed();
+    const QList<QByteArray> lines = file.readAll().split('\n');
+    for (const QByteArray &raw : lines) {
+        const QString line = QString::fromUtf8(raw).trimmed();
         const QStringList parts = line.split(kWhitespace);
         if (parts.size() < 2) {
             continue;

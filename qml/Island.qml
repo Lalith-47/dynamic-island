@@ -178,13 +178,32 @@ Window {
         onTriggered: win.scrollAccum = 0
     }
 
-    // Live KWin Wayland backdrop blur sync
-    Component.onCompleted: screenInfo.setBlurEnabled(win, Boolean(config.blurEnabled))
+    // Live KWin Wayland backdrop blur clipped strictly to the rounded capsule
+    function syncBlurRegion() {
+        const active = Boolean(config.blurEnabled) && !win.shouldHide && win.visible;
+        if (!active) {
+            screenInfo.setBlurRegion(win, false, 0, 0, 0, 0, 0);
+            return;
+        }
+        const cw = Math.round(shellRoot.width * win.uiScale);
+        const ch = Math.round(shellRoot.height * win.uiScale);
+        const cx = Math.round((win.width - cw) * 0.5);
+        const cy = Math.round((win.height - ch) * 0.5);
+        const rBase = win.effectiveShape === "notch" ? 16
+            : (win.effectiveShape === "w11" ? 8
+            : (win.effectiveShape === "plasma" ? 14 : Math.min(shellRoot.height * 0.5, 48)));
+        const cr = Math.round(rBase * win.uiScale);
+        screenInfo.setBlurRegion(win, true, cx, cy, cw, ch, cr);
+    }
+
+    Component.onCompleted: syncBlurRegion()
+    onWidthChanged: syncBlurRegion()
+    onHeightChanged: syncBlurRegion()
+    onShouldHideChanged: syncBlurRegion()
+    onEffectiveShapeChanged: syncBlurRegion()
     Connections {
         target: config
-        function onBlurEnabledChanged() {
-            screenInfo.setBlurEnabled(win, Boolean(config.blurEnabled));
-        }
+        function onBlurEnabledChanged() { win.syncBlurRegion(); }
     }
 
     function switchPageWithBounce(nextPage, direction) {
