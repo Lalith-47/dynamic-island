@@ -74,8 +74,9 @@ void IslandScreen::setInputMask(QQuickWindow *window, int x, int y, int width, i
             m_windows.removeAll(window);
         });
     }
-    m_masks.insert(window, rect);
-    window->setMask(QRegion(rect));
+    const QRegion region(rect);
+    m_masks.insert(window, region);
+    window->setMask(region);
 }
 
 void IslandScreen::setBlurEnabled(QQuickWindow *window, bool enabled)
@@ -100,9 +101,54 @@ void IslandScreen::setBlurRegion(QQuickWindow *window, bool enabled,
     const qreal r = qMin(static_cast<qreal>(radius), qMin(width, height) * 0.5);
     path.addRoundedRect(QRectF(x, y, width, height), r, r);
     const QRegion region(path.toFillPolygon().toPolygon());
+    if (!m_masks.contains(window)) {
+        window->installEventFilter(this);
+        connect(window, &QObject::destroyed, this, [this, window]() {
+            m_masks.remove(window);
+            m_windows.removeAll(window);
+        });
+    }
+    m_masks.insert(window, region);
     window->setMask(region);
-    m_masks.insert(window, QRect(x, y, width, height));
     KWindowEffects::enableBlurBehind(window, true, region);
+}
+
+void IslandScreen::setMultiBlurRegion(QQuickWindow *window, bool enabled,
+                                      const QVariantList &rects)
+{
+    if (!window) {
+        return;
+    }
+    QRegion region;
+    for (const QVariant &item : rects) {
+        const QVariantMap m = item.toMap();
+        const int x = m.value(QStringLiteral("x")).toInt();
+        const int y = m.value(QStringLiteral("y")).toInt();
+        const int w = m.value(QStringLiteral("width")).toInt();
+        const int h = m.value(QStringLiteral("height")).toInt();
+        const int radius = m.value(QStringLiteral("radius")).toInt();
+        if (w <= 0 || h <= 0) {
+            continue;
+        }
+        QPainterPath path;
+        const qreal r = qMin(static_cast<qreal>(radius), qMin(w, h) * 0.5);
+        path.addRoundedRect(QRectF(x, y, w, h), r, r);
+        region |= QRegion(path.toFillPolygon().toPolygon());
+    }
+    if (region.isEmpty()) {
+        KWindowEffects::enableBlurBehind(window, false);
+        return;
+    }
+    if (!m_masks.contains(window)) {
+        window->installEventFilter(this);
+        connect(window, &QObject::destroyed, this, [this, window]() {
+            m_masks.remove(window);
+            m_windows.removeAll(window);
+        });
+    }
+    m_masks.insert(window, region);
+    window->setMask(region);
+    KWindowEffects::enableBlurBehind(window, enabled, region);
 }
 
 bool IslandScreen::eventFilter(QObject *watched, QEvent *event)
@@ -110,7 +156,7 @@ bool IslandScreen::eventFilter(QObject *watched, QEvent *event)
     if (event->type() == QEvent::Show || event->type() == QEvent::Expose) {
         if (auto *window = qobject_cast<QQuickWindow *>(watched)) {
             if (m_masks.contains(window)) {
-                window->setMask(QRegion(m_masks.value(window)));
+                window->setMask(m_masks.value(window));
             }
         }
     }

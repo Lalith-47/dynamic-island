@@ -16,14 +16,31 @@ Window {
 
     // ---------- state ----------
     property bool expanded: false
-    property int activePage: 0           // 0: Media, 1: Calendar, 2: Weather, 3: Hardware, 4: Game Bar
+    property int activePage: 0           // 0: Media, 1: Calendar, 2: Weather, 3: Hardware, 4: AI Services (when active)
+    readonly property bool aiSectionVisible: aiMonitor.antigravityRunning
+        || (aiMonitor.activeServices && aiMonitor.activeServices.length > 0)
+    readonly property int pageCount: aiSectionVisible ? 5 : 4
     property bool pinnedOpen: config.pinnedOpen !== undefined ? config.pinnedOpen : false
     property bool userHidden: false
-    property bool hoverOnlyMode: false    // hidden until mouse moves to top hot-zone
-    property bool glassTexture: false     // false = flat Windhawk material, true = specular glass sheen
-    property int hoverMargin: 24          // Windhawk StripModeLayout::kHoverPadX = 24px (L/R)
-    property int hoverBottomMargin: 14    // Windhawk StripModeLayout::kHoverPadY = 14px (bottom)
+    property bool hoverOnlyMode: config.hoverOnlyMode !== undefined ? config.hoverOnlyMode : false
+    property bool glassTexture: config.glassTexture !== undefined ? config.glassTexture : false
+    property bool stripMode: false        // Windhawk StripMode: only adds hover padding when enabled
+    property int hoverMargin: 0           // Windhawk normal mode uses exact pillRect (0px extra)
+    property int hoverBottomMargin: 0     // Windhawk normal mode uses exact pillRect (0px extra)
     property int traySection: -1          // retained for screenshot CLI compat
+    property bool aiBannerActive: false   // true while showing AI task-completed expansion
+    property string aiBannerTitle: ""
+    property string aiBannerSubtitle: ""
+    property string aiBannerKind: "antigravity"
+    property string aiBannerLogoUrl: ""
+    property bool wisprDismissed: false
+    readonly property bool wisprActive: wispr.listening && !wisprDismissed
+    readonly property int bubbleCount: aiMonitor.bubbleServices ? aiMonitor.bubbleServices.length : 0
+    readonly property real bubbleGap: 8
+    readonly property real bubbleSize: 42
+    readonly property real bubbleStripW: bubbleCount > 0
+        ? (bubbleGap + bubbleCount * bubbleSize + (bubbleCount - 1) * bubbleGap)
+        : 0
     property date nowDate: new Date()
     property real pageSlideOffset: 0      // bounce slide offset during tab switch
     property real pageBounceScale: 1.0    // bounce scale during tab switch
@@ -42,14 +59,19 @@ Window {
         ? Theme.fontFamily
         : "Noto Sans"
 
-    // Surface logical size — ALL 5 expanded dashboards share the exact 380x184 footprint
-    readonly property real targetW: win.expanded ? 380 : Math.max(186, idlePill.implicitWidth)
-    readonly property real targetH: win.expanded ? 184 : 42
+    // Surface logical size — collapsed matches the exact pill (+ detached AI bubbles),
+    // Wispr Flow voice pill is 272x54, AI completion banner is 268x66, dashboards share 380x184.
+    readonly property real targetW: win.wisprActive
+        ? 272
+        : (win.expanded ? (win.aiBannerActive ? 204 : 380) : (Math.ceil(idlePill.implicitWidth) + win.bubbleStripW))
+    readonly property real targetH: win.wisprActive
+        ? 54
+        : (win.expanded ? (win.aiBannerActive ? 52 : 184) : 42)
     readonly property int pad: ctxMenu.visible ? 12 : 0
 
-    // Generous window height so scaled expanded card (e.g. uiScale=1.15) never clips bottom half
+    // Exact top-anchored window size (no dead empty margin below the card)
     width: Math.round(Math.max(targetW + pad * 2, ctxMenu.visible ? 560 : 0) * uiScale)
-    height: Math.round(Math.max(targetH + pad * 2 + 24, ctxMenu.visible ? 420 : 0) * uiScale)
+    height: Math.round(Math.max(targetH + pad * 2, ctxMenu.visible ? 420 : 0) * uiScale)
 
     // Layer-shell configuration
     LayerShell.Window.layer: LayerShell.Window.LayerOverlay
@@ -70,7 +92,7 @@ Window {
     BrightnessMonitor { id: brightnessMonitor }
     AudioMonitor {
         id: audioMonitor
-        active: mpris.playing && !screenInfo.windowsSuspended
+        active: (mpris.playing || win.wisprActive) && !screenInfo.windowsSuspended
     }
     SystemMonitor {
         id: systemMonitor
@@ -90,11 +112,50 @@ Window {
 
     HardwareMonitor {
         id: hardware
-        active: win.expanded && (win.activePage === 3 || win.activePage === 4) && !screenInfo.windowsSuspended
+        active: win.expanded && win.activePage === 3 && !screenInfo.windowsSuspended
     }
     PrivacyMonitor {
         id: privacy
         suspended: screenInfo.windowsSuspended
+    }
+    ServiceActivityMonitor {
+        id: aiMonitor
+        suspended: screenInfo.windowsSuspended
+        onAiTaskCompleted: (serviceId, serviceName, title, subtitle) => {
+            if (win.wisprActive) return;
+            win.aiBannerTitle = title || "Completed";
+            win.aiBannerSubtitle = serviceName || subtitle;
+            win.aiBannerKind = serviceId;
+            win.aiBannerLogoUrl = serviceId === "chatgpt" ? aiMonitor.chatgptLogoUrl
+                : (serviceId === "antigravity" ? aiMonitor.antigravityLogoUrl : "");
+            win.aiBannerActive = true;
+            win.activePage = 4;
+            win.expanded = true;
+            win.syncBlurRegion();
+            aiBannerTimer.restart();
+        }
+        onStateChanged: {
+            if (!win.aiSectionVisible && !win.aiBannerActive && win.activePage >= 4) {
+                win.activePage = 0;
+            }
+        }
+    }
+    WisprFlowMonitor {
+        id: wispr
+        suspended: screenInfo.windowsSuspended
+        onStateChanged: {
+            if (wispr.listening) {
+                win.wisprDismissed = false;
+                collapseTimer.stop();
+                maskShrinkTimer.stop();
+                win.aiBannerActive = false;
+                aiBannerTimer.stop();
+                win.syncBlurRegion();
+            } else {
+                win.wisprDismissed = false;
+                win.syncBlurRegion();
+            }
+        }
     }
     FileTrayController { id: fileTray }
     CalendarController { id: calendar }
@@ -132,8 +193,14 @@ Window {
         lookup: quickLookup
         glassTexture: win.glassTexture
         hoverOnlyMode: win.hoverOnlyMode
-        onGlassTextureToggled: (enabled) => { win.glassTexture = enabled; }
-        onHoverOnlyModeToggled: (enabled) => { win.hoverOnlyMode = enabled; }
+        onGlassTextureToggled: (enabled) => {
+            win.glassTexture = enabled;
+            config.glassTexture = enabled;
+        }
+        onHoverOnlyModeToggled: (enabled) => {
+            win.hoverOnlyMode = enabled;
+            config.hoverOnlyMode = enabled;
+        }
     }
 
     // ---------- sync config -> Theme singleton ----------
@@ -157,26 +224,50 @@ Window {
         onTriggered: win.nowDate = new Date()
     }
 
-    // Collapse with 250ms hysteresis so boundary jitter never flickers.
-    // Re-entering cancels collapse immediately with zero jump.
+    readonly property bool anyHover: shellHover.hovered || (win.expanded && win.activePage === 0 && mediaCard.containsHover)
+
+    onAnyHoverChanged: {
+        if (anyHover) {
+            collapseTimer.stop();
+            maskShrinkTimer.stop();
+        } else if (win.expanded && !win.pinnedOpen && !ctxMenu.visible && !settingsWindow.visible && !win.aiBannerActive) {
+            collapseTimer.restart();
+        }
+    }
+
+    // Collapse 200ms after leaving the exact pill/card area completely
     Timer {
         id: collapseTimer
-        interval: 250
+        interval: 200
         repeat: false
         onTriggered: {
-            if (!win.pinnedOpen && !shellHover.hovered && !ctxMenu.visible && !settingsWindow.visible) {
+            if (!win.pinnedOpen && !win.anyHover && !ctxMenu.visible && !settingsWindow.visible && !win.aiBannerActive) {
                 win.expanded = false;
-                maskShrinkTimer.restart();
             }
         }
     }
 
-    // Delay shrinking the input mask until after the collapse animation finishes.
+    // Delay shrinking the input mask until after the collapse animation finishes
+    // so Wayland never clips or oscillates the surface mid-collapse.
     Timer {
         id: maskShrinkTimer
-        interval: 340
+        interval: 270
         repeat: false
         onTriggered: win.syncBlurRegion()
+    }
+
+    // Auto-dismiss transient AI task-completed banner after 1s
+    Timer {
+        id: aiBannerTimer
+        interval: 1000
+        repeat: false
+        onTriggered: {
+            win.aiBannerActive = false;
+            if (!win.pinnedOpen && !win.anyHover && !ctxMenu.visible && !settingsWindow.visible) {
+                win.expanded = false;
+            }
+            win.syncBlurRegion();
+        }
     }
 
     // Cooldown timer so one trackpad/mouse flick switches EXACTLY ONE tab
@@ -187,11 +278,12 @@ Window {
         onTriggered: win.scrollAccum = 0
     }
 
-    // Live KWin Wayland backdrop blur + Windhawk top-anchored stable hit region.
-    // The island top edge stays anchored at y=0 (never jumps upward!), and expands downward.
+    // Live KWin Wayland backdrop blur + Windhawk pillRect hit region.
+    // Normal mode matches Windhawk exactly: hoverRect == pillRect (entire collapsed pill
+    // when minimized; entire expanded card when maximized). StripMode adds symmetric padding.
     function syncBlurRegion() {
-        const isHiddenHoverOnly = win.hoverOnlyMode && !shellHover.hovered && !win.expanded && !ctxMenu.visible && !settingsWindow.visible;
-        const activeBlur = Boolean(config.blurEnabled) && win.expanded && !win.shouldHide && win.visible && !ctxMenu.visible;
+        const isHiddenHoverOnly = win.hoverOnlyMode && !shellHover.hovered && !win.expanded && !win.wisprActive && !ctxMenu.visible && !settingsWindow.visible;
+        const activeBlur = Boolean(config.blurEnabled) && !isHiddenHoverOnly && !win.shouldHide && win.visible && !ctxMenu.visible && !maskShrinkTimer.running;
 
         if (!activeBlur) {
             screenInfo.setBlurRegion(win, false, 0, 0, 0, 0, 0);
@@ -199,32 +291,66 @@ Window {
                 screenInfo.setInputMask(win, 0, 0, win.width, win.height);
             } else if (win.width > 0 && win.height > 0) {
                 if (isHiddenHoverOnly) {
-                    const hw = Math.round(200 * win.uiScale);
-                    const hh = Math.round((4 + win.hoverBottomMargin) * win.uiScale);
-                    screenInfo.setInputMask(win, Math.round((win.width - hw) * 0.5), 0, hw, hh);
-                } else if (!win.expanded) {
-                    // Minimized: only the bottom portion (+ extra bottom margin) triggers expand
-                    const cw = Math.round((win.targetW + 8) * win.uiScale);
-                    const hitH = Math.round((18 + win.hoverBottomMargin) * win.uiScale);
+                    const hw = Math.round(240 * win.uiScale);
+                    const hh = Math.round(12 * win.uiScale);
+                    screenInfo.setInputMask(win, Math.max(0, Math.round((win.width - hw) * 0.5)), 0, Math.min(win.width, hw), Math.min(win.height, hh));
+                } else if (!win.expanded && !win.wisprActive && !maskShrinkTimer.running) {
+                    // Minimized: cover main pill + each detached bubble cleanly
+                    const padX = win.stripMode ? 24 : win.hoverMargin;
+                    const padY = win.stripMode ? 14 : win.hoverBottomMargin;
+                    const cw = Math.round((win.targetW + padX * 2) * win.uiScale);
+                    const ch = Math.round((win.targetH + padY) * win.uiScale);
                     const cx = Math.max(0, Math.round((win.width - cw) * 0.5));
-                    const cy = Math.max(0, Math.round((win.targetH - 18) * win.uiScale));
-                    screenInfo.setInputMask(win, cx, cy, Math.min(win.width, cw), Math.min(win.height - cy, hitH));
+                    screenInfo.setInputMask(win, cx, 0, Math.min(win.width, cw), Math.min(win.height, ch));
                 } else {
-                    // Maximized: the entire expanded section is active on hover
-                    const cw = Math.round((win.targetW + win.hoverMargin * 2) * win.uiScale);
-                    const ch = Math.round((win.targetH + win.hoverBottomMargin) * win.uiScale);
+                    // Maximized / Wispr active (or still collapsing): entire live/target card area stays active
+                    const liveW = (win.expanded || win.wisprActive) ? win.targetW : Math.max(win.targetW, shellRoot.width);
+                    const liveH = (win.expanded || win.wisprActive) ? win.targetH : Math.max(win.targetH, shellRoot.height);
+                    const cw = Math.round((liveW + win.hoverMargin * 2) * win.uiScale);
+                    const ch = Math.round((liveH + win.hoverBottomMargin) * win.uiScale);
                     const cx = Math.max(0, Math.round((win.width - cw) * 0.5));
                     screenInfo.setInputMask(win, cx, 0, Math.min(win.width, cw), Math.min(win.height, ch));
                 }
             }
             return;
         }
-        const cw = Math.round(shellRoot.width * win.uiScale);
-        const ch = Math.round(shellRoot.height * win.uiScale);
-        const cx = Math.round((win.width - cw) * 0.5);
+        if (!win.expanded && !win.wisprActive && win.bubbleCount > 0) {
+            const totalW = Math.ceil(idlePill.implicitWidth) + win.bubbleStripW;
+            const startX = (win.width - totalW * win.uiScale) * 0.5;
+            const pillW = Math.ceil(idlePill.implicitWidth);
+            const pillH = 42;
+            const pillR = win.effectiveShape === "notch" ? 16
+                : (win.effectiveShape === "w11" ? 8
+                : (win.effectiveShape === "plasma" ? 14 : 21));
+            const rects = [{
+                x: Math.round(startX),
+                y: 0,
+                width: Math.round(pillW * win.uiScale),
+                height: Math.round(pillH * win.uiScale),
+                radius: Math.round(pillR * win.uiScale)
+            }];
+            let bx = startX + (pillW + win.bubbleGap) * win.uiScale;
+            for (let i = 0; i < win.bubbleCount; ++i) {
+                rects.push({
+                    x: Math.round(bx),
+                    y: 0,
+                    width: Math.round(win.bubbleSize * win.uiScale),
+                    height: Math.round(win.bubbleSize * win.uiScale),
+                    radius: Math.round(win.bubbleSize * 0.5 * win.uiScale)
+                });
+                bx += (win.bubbleSize + win.bubbleGap) * win.uiScale;
+            }
+            screenInfo.setMultiBlurRegion(win, true, rects);
+            return;
+        }
+        const rawW = (win.expanded || win.wisprActive) ? win.targetW : idlePill.width;
+        const rawH = (win.expanded || win.wisprActive) ? win.targetH : idlePill.height;
+        const cw = Math.round(rawW * win.uiScale);
+        const ch = Math.round(rawH * win.uiScale);
+        const cx = Math.max(0, Math.round((win.width - cw) * 0.5));
         const rBase = win.effectiveShape === "notch" ? 16
             : (win.effectiveShape === "w11" ? 8
-            : (win.effectiveShape === "plasma" ? 14 : Math.min(shellRoot.height * 0.5, 48)));
+            : (win.effectiveShape === "plasma" ? 14 : Math.min(rawH * 0.5, 48)));
         const cr = Math.round(rBase * win.uiScale);
         screenInfo.setBlurRegion(win, true, cx, 0, cw, ch, cr);
     }
@@ -232,7 +358,22 @@ Window {
     Component.onCompleted: syncBlurRegion()
     onWidthChanged: syncBlurRegion()
     onHeightChanged: syncBlurRegion()
-    onExpandedChanged: syncBlurRegion()
+    onTargetWChanged: {
+        if (!win.expanded && !maskShrinkTimer.running) {
+            syncBlurRegion();
+        }
+    }
+    onExpandedChanged: {
+        if (win.expanded) {
+            maskShrinkTimer.stop();
+            syncBlurRegion();
+        } else {
+            maskShrinkTimer.restart();
+        }
+    }
+    onBubbleCountChanged: syncBlurRegion()
+    onWisprActiveChanged: syncBlurRegion()
+    onAiBannerActiveChanged: syncBlurRegion()
     onShouldHideChanged: syncBlurRegion()
     onEffectiveShapeChanged: syncBlurRegion()
     Connections {
@@ -294,18 +435,19 @@ Window {
 
     // Full-window non-scaling hover tracker so moving to the bottom 50% of the
     // expanded card NEVER loses hover or collapses prematurely.
-    HoverHandler {
-        id: shellHover
-        onHoveredChanged: {
-            if (hovered) {
-                collapseTimer.stop();
-                maskShrinkTimer.stop();
-                if (config.hoverToOpen) {
-                    win.expanded = true;
-                    win.syncBlurRegion();
+    Item {
+        anchors.fill: parent
+
+        HoverHandler {
+            id: shellHover
+            onHoveredChanged: {
+                if (hovered) {
+                    collapseTimer.stop();
+                    maskShrinkTimer.stop();
+                    if (config.hoverToOpen) {
+                        win.expanded = true;
+                    }
                 }
-            } else if (!win.pinnedOpen && !ctxMenu.visible && !settingsWindow.visible) {
-                collapseTimer.restart();
             }
         }
     }
@@ -360,7 +502,8 @@ Window {
                     win.expanded = true;
                     return;
                 }
-                const next = (win.activePage + dir + 5) % 5;
+                const count = win.pageCount;
+                const next = (win.activePage + dir + count) % count;
                 win.switchPageWithBounce(next, dir);
             }
         }
@@ -383,11 +526,71 @@ Window {
             }
         }
 
-        // ---------- Collapsed Idle Pill ----------
-        ReferenceIdlePill {
-            id: idlePill
+        // ---------- Collapsed Idle Pill + Detached AI Status Bubbles ----------
+        Row {
+            id: collapsedRow
             anchors.centerIn: parent
-            visible: !win.expanded
+            spacing: win.bubbleGap
+            visible: !win.expanded && !win.wisprActive
+
+            ReferenceIdlePill {
+                id: idlePill
+                anchors.verticalCenter: parent.verticalCenter
+                baseColor: win.bgBase
+                bgOpacity: config.opacity
+                isLight: win.isLightTheme
+                glassTexture: win.glassTexture
+                shapeStyle: win.effectiveShape
+                borderColor: win.borderCol
+                fontFamily: win.fontFam
+                timeText: calendar.hasUpcoming
+                    ? (calendar.upcomingTitle + " · " + calendar.upcomingCountdown)
+                    : Theme.formatTime(win.nowDate)
+                tempText: (weather.enabled && weather.tempC.length > 0) ? (weather.tempC + "°") : "--°"
+                privacyMode: privacy.cameraActive ? "camera" : (privacy.micActive ? "mic" : "")
+                mediaPlaying: mpris.playing
+                mediaTitle: mpris.title
+                mediaArtUrl: mpris.artUrl
+                mediaAccent: win.accent
+                audioLevels: audioMonitor.levels
+                aiBusy: aiMonitor.antigravityBusy
+                aiServiceName: aiMonitor.topServiceName
+                aiServiceAccent: aiMonitor.topServiceAccent
+                antigravityLogoUrl: aiMonitor.antigravityLogoUrl
+            }
+
+            Repeater {
+                model: aiMonitor.bubbleServices
+                delegate: AiStatusBubble {
+                    required property var modelData
+                    anchors.verticalCenter: parent.verticalCenter
+                    baseColor: win.bgBase
+                    bgOpacity: config.opacity
+                    isLight: win.isLightTheme
+                    glassTexture: win.glassTexture
+                    borderColor: win.borderCol
+                    fontFamily: win.fontFam
+                    serviceId: modelData.id || ""
+                    serviceName: modelData.name || ""
+                    logoUrl: modelData.logoUrl || ""
+                    serviceAccent: modelData.accent || "#4CC9F0"
+                    busy: Boolean(modelData.busy)
+                    finished: Boolean(modelData.finished)
+                    onClicked: {
+                        if (modelData.id !== "ssh" && win.aiSectionVisible) {
+                            win.activePage = 4;
+                            win.expanded = true;
+                        }
+                    }
+                }
+            }
+        }
+
+        // ---------- Wispr Flow Voice Capture Expansion ----------
+        WisprFlowCard {
+            id: wisprCard
+            anchors.centerIn: parent
+            visible: win.wisprActive
             baseColor: win.bgBase
             bgOpacity: config.opacity
             isLight: win.isLightTheme
@@ -395,22 +598,20 @@ Window {
             shapeStyle: win.effectiveShape
             borderColor: win.borderCol
             fontFamily: win.fontFam
-            timeText: calendar.hasUpcoming
-                ? (calendar.upcomingTitle + " · " + calendar.upcomingCountdown)
-                : Theme.formatTime(win.nowDate)
-            tempText: (weather.enabled && weather.tempC.length > 0) ? (weather.tempC + "°") : "--°"
-            privacyMode: privacy.cameraActive ? "camera" : (privacy.micActive ? "mic" : "")
-            mediaPlaying: mpris.playing
-            mediaTitle: mpris.title
-            mediaArtUrl: mpris.artUrl
-            mediaAccent: win.accent
+            logoUrl: wispr.logoUrl
+            capturing: wispr.micCapturing || wispr.listening
             audioLevels: audioMonitor.levels
+            onDismissRequested: {
+                win.wisprDismissed = true;
+                win.syncBlurRegion();
+            }
         }
 
         // ---------- Expanded Page 0: Media Player ----------
         ReferenceMediaCard {
+            id: mediaCard
             anchors.centerIn: parent
-            visible: win.expanded && win.activePage === 0
+            visible: win.expanded && !win.wisprActive && win.activePage === 0
             anchors.horizontalCenterOffset: win.pageSlideOffset
             scale: win.pageBounceScale
             baseColor: win.bgBase
@@ -431,6 +632,7 @@ Window {
             remainingText: mpris.length > 0
                 ? ("-" + win.formatTimeSec(Math.max(0, mpris.length - mpris.position)))
                 : "0:00"
+            tabCount: win.pageCount
             onPlayPauseClicked: mpris.playPause()
             onPreviousClicked: mpris.previous()
             onNextClicked: mpris.next()
@@ -444,7 +646,7 @@ Window {
         // ---------- Expanded Page 1: Calendar ----------
         ReferenceCalendarCard {
             anchors.centerIn: parent
-            visible: win.expanded && win.activePage === 1
+            visible: win.expanded && !win.wisprActive && win.activePage === 1
             anchors.horizontalCenterOffset: win.pageSlideOffset
             scale: win.pageBounceScale
             baseColor: win.bgBase
@@ -459,13 +661,14 @@ Window {
             month: win.nowDate.getMonth() + 1
             todayDay: win.nowDate.getDate()
             monthName: win.monthNameFor(win.nowDate.getMonth() + 1)
+            tabCount: win.pageCount
             weekdayName: win.weekdayNameFor(win.nowDate.getDay())
         }
 
         // ---------- Expanded Page 2: Weather ----------
         ReferenceWeatherCard {
             anchors.centerIn: parent
-            visible: win.expanded && win.activePage === 2
+            visible: win.expanded && !win.wisprActive && win.activePage === 2
             anchors.horizontalCenterOffset: win.pageSlideOffset
             scale: win.pageBounceScale
             baseColor: win.bgBase
@@ -486,6 +689,7 @@ Window {
             windText: weather.enabled && weather.windKmph.length > 0 ? (weather.windKmph + " km/h") : "--"
             feelsLikeText: weather.enabled && weather.feelsLikeC.length > 0 ? (weather.feelsLikeC + "°") : "--°"
             humidityText: weather.enabled && weather.humidity.length > 0 ? (weather.humidity + "%") : "--"
+            tabCount: win.pageCount
             onEnableRequested: {
                 weather.enabled = true;
                 weather.refresh();
@@ -495,7 +699,7 @@ Window {
         // ---------- Expanded Page 3: Hardware Monitor ----------
         ReferenceHardwareCard {
             anchors.centerIn: parent
-            visible: win.expanded && win.activePage === 3
+            visible: win.expanded && !win.wisprActive && win.activePage === 3
             anchors.horizontalCenterOffset: win.pageSlideOffset
             scale: win.pageBounceScale
             baseColor: win.bgBase
@@ -512,13 +716,14 @@ Window {
             gpuPct: hardware.gpuBusyPercent >= 0 ? hardware.gpuBusyPercent : 0
             diskPct: hardware.diskPercent
             netUpText: (hardware.netTxKbps / 125.0).toFixed(1) + " Mbps"
+            tabCount: win.pageCount
             netDownText: (hardware.netRxKbps / 125.0).toFixed(1) + " Mbps"
         }
 
-        // ---------- Expanded Page 4: Game Bar Strip ----------
-        ReferenceGameBar {
+        // ---------- Expanded Page 4: AI Services & Antigravity (only when AI apps are running) ----------
+        ReferenceActivityCard {
             anchors.centerIn: parent
-            visible: win.expanded && win.activePage === 4
+            visible: win.expanded && !win.wisprActive && ((win.aiSectionVisible && win.activePage === 4) || win.aiBannerActive)
             anchors.horizontalCenterOffset: win.pageSlideOffset
             scale: win.pageBounceScale
             baseColor: win.bgBase
@@ -529,11 +734,27 @@ Window {
             borderColor: win.borderCol
             fontFamily: win.fontFam
             baseAccent: Theme.accentDefault
-            fpsValue: 60
-            cpuPct: hardware.cpuPercent
-            ramPct: hardware.ramPercent
-            gpuPct: hardware.gpuBusyPercent >= 0 ? hardware.gpuBusyPercent : 0
-            diskPct: hardware.diskPercent
+            tabCount: win.pageCount
+            activeTab: 4
+            bannerMode: win.aiBannerActive
+            bannerTitle: win.aiBannerTitle || "Completed"
+            bannerSubtitle: win.aiBannerSubtitle || "Antigravity"
+            bannerKind: win.aiBannerKind
+            bannerLogoUrl: win.aiBannerLogoUrl
+            antigravityRunning: aiMonitor.antigravityRunning
+            antigravityBusy: aiMonitor.antigravityBusy
+            antigravityCpu: aiMonitor.antigravityCpu
+            antigravityMemMb: aiMonitor.antigravityMemMb
+            antigravityStatus: aiMonitor.antigravityStatus
+            antigravityLogoUrl: aiMonitor.antigravityLogoUrl
+            activeServices: aiMonitor.activeServices
+            onDismissRequested: {
+                aiBannerTimer.stop();
+                win.aiBannerActive = false;
+                if (!win.pinnedOpen && !shellHover.hovered) {
+                    win.expanded = false;
+                }
+            }
         }
     }
 
@@ -543,6 +764,7 @@ Window {
         anchors.fill: parent
         pinnedOpen: win.pinnedOpen
         activePage: win.activePage
+        aiSectionVisible: win.aiSectionVisible
         shapeStyle: win.effectiveShape
         themeId: config.themeId || "obsidian"
         bgOpacity: config.opacity

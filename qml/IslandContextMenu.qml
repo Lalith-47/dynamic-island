@@ -16,6 +16,7 @@ Item {
     // ---------- state bindings (wired by Island.qml or tests) ----------
     property bool pinnedOpen: false
     property int activePage: 0
+    property bool aiSectionVisible: false
     property string shapeStyle: "pill"
     property string themeId: "obsidian"
     property real bgOpacity: 0.96
@@ -59,13 +60,20 @@ Item {
     readonly property int rowHeight: 30
     readonly property int panelPadding: 6
 
-    readonly property var dashboardItems: [
-        { label: "Media", value: 0 },
-        { label: "Calendar", value: 1 },
-        { label: "Weather", value: 2 },
-        { label: "Hardware", value: 3 },
-        { label: "Performance Strip", value: 4 }
-    ]
+    readonly property var dashboardItems: root.aiSectionVisible
+        ? [
+            { label: "Media", value: 0 },
+            { label: "Calendar", value: 1 },
+            { label: "Weather", value: 2 },
+            { label: "Hardware", value: 3 },
+            { label: "AI Services", value: 4 }
+        ]
+        : [
+            { label: "Media", value: 0 },
+            { label: "Calendar", value: 1 },
+            { label: "Weather", value: 2 },
+            { label: "Hardware", value: 3 }
+        ]
 
     readonly property var shapeItems: [
         { label: "Pill", value: "pill" },

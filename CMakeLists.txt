@@ -49,6 +49,7 @@ add_executable(dynamic-island
     src/powercontroller.cpp
     src/privacymonitor.cpp
     src/quicklookupcontroller.cpp
+    src/serviceactivitymonitor.cpp
     src/sessioncontroller.cpp
     src/sourcespring.cpp
     src/springengine.cpp
@@ -57,6 +58,7 @@ add_executable(dynamic-island
     src/volumemonitor.cpp
     src/wallpapercolor.cpp
     src/weathercontroller.cpp
+    src/wisprflowmonitor.cpp
 )
 
 target_include_directories(dynamic-island PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/src)
@@ -116,6 +118,9 @@ qt_add_resources(dynamic-island "qml"
         qml/ReferenceWeatherCard.qml
         qml/ReferenceHardwareCard.qml
         qml/ReferenceGameBar.qml
+        qml/ReferenceActivityCard.qml
+        qml/AiStatusBubble.qml
+        qml/WisprFlowCard.qml
         qml/DemoHarness.qml
         qml/AnimLabWindow.qml
 )

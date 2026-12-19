@@ -16,7 +16,13 @@ IslandSurface {
     property string fontFamily: "Noto Sans"
     property var audioLevels: []
     property real wavePhase: 0.0
+    property bool containsHover: cardHover.hovered
     activeTab: 0
+
+    HoverHandler {
+        id: cardHover
+        blocking: false
+    }
 
     Timer {
         interval: 66
@@ -241,10 +247,12 @@ IslandSurface {
                 border.width: 1.6
             }
 
-            MouseArea {
-                anchors.fill: parent
+            TapHandler {
+                onTapped: (eventPoint) => card.seekRequested(Math.max(0, Math.min(1, eventPoint.position.x / trackArea.width)))
+            }
+            HoverHandler {
                 cursorShape: Qt.PointingHandCursor
-                onClicked: (mouse) => card.seekRequested(Math.max(0, Math.min(1, mouse.x / width)))
+                blocking: false
             }
         }
     }
@@ -281,7 +289,8 @@ IslandSurface {
                     ctx.fill();
                 }
             }
-            MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: card.previousClicked() }
+            TapHandler { onTapped: card.previousClicked() }
+            HoverHandler { cursorShape: Qt.PointingHandCursor; blocking: false }
         }
 
         // Play/Pause (44x44) — animated morph, hover highlight, and press feedback
@@ -292,10 +301,10 @@ IslandSurface {
             width: 44
             height: 44
             radius: 22
-            color: playPauseMouse.containsMouse
+            color: playPauseHover.hovered
                 ? (card.isLight ? Qt.rgba(0, 0, 0, 0.14) : Qt.rgba(1, 1, 1, 0.16))
                 : (card.isLight ? Qt.rgba(0, 0, 0, 0.09) : Qt.rgba(1, 1, 1, 0.095))
-            scale: playPauseMouse.pressed ? 0.87 : (playPauseMouse.containsMouse ? 1.05 : 1.0)
+            scale: playPauseTap.pressed ? 0.87 : (playPauseHover.hovered ? 1.05 : 1.0)
 
             Behavior on scale { NumberAnimation { duration: 150; easing.type: Easing.OutBack } }
             Behavior on color { ColorAnimation { duration: 120 } }
@@ -338,12 +347,14 @@ IslandSurface {
                     }
                 }
             }
-            MouseArea {
-                id: playPauseMouse
-                anchors.fill: parent
-                hoverEnabled: true
+            TapHandler {
+                id: playPauseTap
+                onTapped: card.playPauseClicked()
+            }
+            HoverHandler {
+                id: playPauseHover
                 cursorShape: Qt.PointingHandCursor
-                onClicked: card.playPauseClicked()
+                blocking: false
             }
         }
 
@@ -373,7 +384,8 @@ IslandSurface {
                     ctx.fill();
                 }
             }
-            MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: card.nextClicked() }
+            TapHandler { onTapped: card.nextClicked() }
+            HoverHandler { cursorShape: Qt.PointingHandCursor; blocking: false }
         }
     }
 }

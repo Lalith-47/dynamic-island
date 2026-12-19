@@ -38,6 +38,7 @@
 #include "powercontroller.h"
 #include "privacymonitor.h"
 #include "quicklookupcontroller.h"
+#include "serviceactivitymonitor.h"
 #include "sessioncontroller.h"
 #include "springengine.h"
 #include "statusnotifiercontroller.h"
@@ -45,6 +46,7 @@
 #include "volumemonitor.h"
 #include "wallpapercolor.h"
 #include "weathercontroller.h"
+#include "wisprflowmonitor.h"
 
 namespace {
 [[maybe_unused]] void applyWindowBlur(QWindow *window, bool enabled)
@@ -156,12 +158,14 @@ int main(int argc, char *argv[])
     qmlRegisterType<PowerController>("org.kde.dynamicisland", 1, 0, "PowerController");
     qmlRegisterType<PrivacyMonitor>("org.kde.dynamicisland", 1, 0, "PrivacyMonitor");
     qmlRegisterType<QuickLookupController>("org.kde.dynamicisland", 1, 0, "QuickLookupController");
+    qmlRegisterType<ServiceActivityMonitor>("org.kde.dynamicisland", 1, 0, "ServiceActivityMonitor");
     qmlRegisterType<SessionController>("org.kde.dynamicisland", 1, 0, "SessionController");
     qmlRegisterType<SpringEngine>("org.kde.dynamicisland", 1, 0, "SpringEngine");
     qmlRegisterType<StatusNotifierController>("org.kde.dynamicisland", 1, 0, "StatusNotifierController");
     qmlRegisterType<SystemMonitor>("org.kde.dynamicisland", 1, 0, "SystemMonitor");
     qmlRegisterType<VolumeMonitor>("org.kde.dynamicisland", 1, 0, "VolumeMonitor");
     qmlRegisterType<WeatherController>("org.kde.dynamicisland", 1, 0, "WeatherController");
+    qmlRegisterType<WisprFlowMonitor>("org.kde.dynamicisland", 1, 0, "WisprFlowMonitor");
     qmlRegisterType<IslandScreen>("org.kde.dynamicisland", 1, 0, "IslandScreen");
     qmlRegisterType<IslandConfig>("org.kde.dynamicisland", 1, 0, "IslandConfig");
     qmlRegisterType<WallpaperColor>("org.kde.dynamicisland", 1, 0, "WallpaperColor");

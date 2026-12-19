@@ -36,6 +36,8 @@ class IslandConfig : public QObject
     Q_PROPERTY(QString shapeStyle READ shapeStyle WRITE setShapeStyle NOTIFY shapeStyleChanged)
     Q_PROPERTY(bool pinnedOpen READ pinnedOpen WRITE setPinnedOpen NOTIFY pinnedOpenChanged)
     Q_PROPERTY(bool blurEnabled READ blurEnabled WRITE setBlurEnabled NOTIFY blurEnabledChanged)
+    Q_PROPERTY(bool glassTexture READ glassTexture WRITE setGlassTexture NOTIFY glassTextureChanged)
+    Q_PROPERTY(bool hoverOnlyMode READ hoverOnlyMode WRITE setHoverOnlyMode NOTIFY hoverOnlyModeChanged)
     Q_PROPERTY(QString animationStyle READ animationStyle WRITE setAnimationStyle NOTIFY animationStyleChanged)
     Q_PROPERTY(double animationSpeed READ animationSpeed WRITE setAnimationSpeed NOTIFY animationSpeedChanged)
     Q_PROPERTY(int targetFps READ targetFps WRITE setTargetFps NOTIFY targetFpsChanged)
@@ -81,6 +83,8 @@ public:
     QString shapeStyle() const { return m_shapeStyle; }
     bool pinnedOpen() const { return m_pinnedOpen; }
     bool blurEnabled() const { return m_blurEnabled; }
+    bool glassTexture() const { return m_glassTexture; }
+    bool hoverOnlyMode() const { return m_hoverOnlyMode; }
     QString animationStyle() const { return m_animationStyle; }
     double animationSpeed() const { return m_animationSpeed; }
     int targetFps() const { return m_targetFps; }
@@ -114,6 +118,8 @@ public:
     void setShapeStyle(const QString &style);
     void setPinnedOpen(bool pinned);
     void setBlurEnabled(bool enabled);
+    void setGlassTexture(bool enabled);
+    void setHoverOnlyMode(bool enabled);
     void setAnimationStyle(const QString &style);
     void setAnimationSpeed(double speed);
     void setTargetFps(int fps);
@@ -149,6 +155,8 @@ Q_SIGNALS:
     void shapeStyleChanged();
     void pinnedOpenChanged();
     void blurEnabledChanged();
+    void glassTextureChanged();
+    void hoverOnlyModeChanged();
     void animationStyleChanged();
     void animationSpeedChanged();
     void targetFpsChanged();
@@ -187,6 +195,8 @@ private:
     QString m_shapeStyle = QStringLiteral("pill");
     bool m_pinnedOpen = false;
     bool m_blurEnabled = false;
+    bool m_glassTexture = false;
+    bool m_hoverOnlyMode = false;
     QString m_animationStyle = QStringLiteral("default");
     double m_animationSpeed = 1.0;
     int m_targetFps = 0;

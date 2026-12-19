@@ -16,6 +16,10 @@ IslandSurface {
     property color mediaAccent: "#4CC9F0"
     property var audioLevels: []
     property real wavePhase: 0.0
+    property bool aiBusy: false
+    property string aiServiceName: ""
+    property string aiServiceAccent: "#4CC9F0"
+    property string antigravityLogoUrl: ""
 
     implicitWidth: contentRow.implicitWidth + 36
     implicitHeight: 42
@@ -185,6 +189,20 @@ IslandSurface {
             height: 9
             radius: 4.5
             color: pill.privacyMode === "camera" ? "#34C759" : "#FF9500"
+            anchors.verticalCenter: parent.verticalCenter
+        }
+
+        // Active AI service dot for non-bubble services (Antigravity, ChatGPT, and OpenCode
+        // now render in their own detached status bubbles beside the pill).
+        Rectangle {
+            visible: pill.aiServiceName.length > 0
+                && pill.aiServiceName !== "Antigravity"
+                && pill.aiServiceName !== "ChatGPT"
+                && pill.aiServiceName !== "OpenCode"
+            width: 8
+            height: 8
+            radius: 4
+            color: pill.aiServiceAccent
             anchors.verticalCenter: parent.verticalCenter
         }
     }

@@ -75,8 +75,8 @@ Item {
             verify(cacheItem.label.indexOf("12") !== -1, "Cache count missing");
             verify(cacheItem.label.indexOf("1.5 MB") !== -1, "Cache MB missing");
 
-            // Verify submenu counts & labels.
-            compare(menu.dashboardItems.length, 5);
+            // Verify submenu counts & labels (AI Services hidden when inactive, Performance Strip removed).
+            compare(menu.dashboardItems.length, 4);
             compare(menu.shapeItems.length, 3);
             compare(menu.themeItems.length, 8);
             compare(menu.transparencyItems.length, 5);
@@ -87,7 +87,13 @@ Item {
             verify(dashLabels.indexOf("Calendar") !== -1);
             verify(dashLabels.indexOf("Weather") !== -1);
             verify(dashLabels.indexOf("Hardware") !== -1);
-            verify(dashLabels.indexOf("Performance Strip") !== -1);
+            verify(dashLabels.indexOf("Performance Strip") === -1);
+            verify(dashLabels.indexOf("AI Services") === -1);
+
+            menu.aiSectionVisible = true;
+            compare(menu.dashboardItems.length, 5);
+            verify(menu.dashboardItems.map(i => i.label).indexOf("AI Services") !== -1);
+            menu.aiSectionVisible = false;
 
             const shapeLabels = menu.shapeItems.map(i => i.label);
             verify(shapeLabels.indexOf("Pill") !== -1);

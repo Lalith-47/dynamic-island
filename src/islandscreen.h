@@ -3,8 +3,10 @@
 #include <QHash>
 #include <QObject>
 #include <QRect>
+#include <QRegion>
 #include <QScreen>
 #include <QString>
+#include <QVariantList>
 
 class QQuickWindow;
 
@@ -49,6 +51,9 @@ public:
     Q_INVOKABLE void setBlurEnabled(QQuickWindow *window, bool enabled);
     Q_INVOKABLE void setBlurRegion(QQuickWindow *window, bool enabled,
                                    int x, int y, int width, int height, int radius);
+    /** Apply compositor blur and input mask over the union of rounded rects {x,y,width,height,radius}. */
+    Q_INVOKABLE void setMultiBlurRegion(QQuickWindow *window, bool enabled,
+                                        const QVariantList &rects);
 
 public slots:
     void refresh();
@@ -70,5 +75,5 @@ private:
     QScreen *m_primary = nullptr;
     bool m_windowsSuspended = false;
     QList<QQuickWindow *> m_windows;
-    QHash<QQuickWindow *, QRect> m_masks;
+    QHash<QQuickWindow *, QRegion> m_masks;
 };

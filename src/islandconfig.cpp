@@ -63,6 +63,8 @@ void IslandConfig::reloadOwnConfig()
     const QString nextShapeStyle = group.readEntry("shapeStyle", QStringLiteral("pill"));
     const bool nextPinnedOpen = group.readEntry("pinnedOpen", false);
     const bool nextBlurEnabled = group.readEntry("blurEnabled", false);
+    const bool nextGlassTexture = group.readEntry("glassTexture", false);
+    const bool nextHoverOnlyMode = group.readEntry("hoverOnlyMode", false);
     const QString nextAnimationStyle = group.readEntry("animationStyle", QStringLiteral("default"));
     const double nextAnimationSpeed = qBound(0.0, group.readEntry("animationSpeed", 1.0), 2.0);
     const int nextTargetFps = qBound(0, group.readEntry("targetFps", 0), 240);
@@ -147,6 +149,14 @@ void IslandConfig::reloadOwnConfig()
     if (m_blurEnabled != nextBlurEnabled) {
         m_blurEnabled = nextBlurEnabled;
         Q_EMIT blurEnabledChanged();
+    }
+    if (m_glassTexture != nextGlassTexture) {
+        m_glassTexture = nextGlassTexture;
+        Q_EMIT glassTextureChanged();
+    }
+    if (m_hoverOnlyMode != nextHoverOnlyMode) {
+        m_hoverOnlyMode = nextHoverOnlyMode;
+        Q_EMIT hoverOnlyModeChanged();
     }
     if (m_animationStyle != nextAnimationStyle) {
         m_animationStyle = nextAnimationStyle;
@@ -600,6 +610,26 @@ void IslandConfig::setBlurEnabled(bool enabled)
     m_blurEnabled = enabled;
     saveEntry("blurEnabled", m_blurEnabled);
     Q_EMIT blurEnabledChanged();
+}
+
+void IslandConfig::setGlassTexture(bool enabled)
+{
+    if (m_glassTexture == enabled) {
+        return;
+    }
+    m_glassTexture = enabled;
+    saveEntry("glassTexture", m_glassTexture);
+    Q_EMIT glassTextureChanged();
+}
+
+void IslandConfig::setHoverOnlyMode(bool enabled)
+{
+    if (m_hoverOnlyMode == enabled) {
+        return;
+    }
+    m_hoverOnlyMode = enabled;
+    saveEntry("hoverOnlyMode", m_hoverOnlyMode);
+    Q_EMIT hoverOnlyModeChanged();
 }
 
 void IslandConfig::setAnimationStyle(const QString &style)
