@@ -113,10 +113,7 @@ bool KWinFocusHelper::writeAndRunScript(const QString &scriptName,
         return false;
     }
 
-    QDBusInterface script(QStringLiteral("org.kde.KWin"),
-                          QStringLiteral("/Scripting/Script%1").arg(id.value()),
-                          QStringLiteral("org.kde.kwin.Script"));
-    script.call(QStringLiteral("run"));
+    scripting.call(QStringLiteral("start"));
 
     if (outTempFilePath) {
         *outTempFilePath = path;

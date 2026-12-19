@@ -12,7 +12,8 @@ Window {
     title: "Dynamic Island"
     color: "transparent"
     flags: Qt.FramelessWindowHint | Qt.WindowStaysOnTopHint
-    visible: !screenInfo.windowsSuspended
+    readonly property bool fullscreenHidden: fullscreen.active && !ctxMenu.visible && !settingsWindow.visible
+    visible: !screenInfo.windowsSuspended && !win.fullscreenHidden
 
     // ---------- state ----------
     property bool expanded: false
@@ -282,6 +283,10 @@ Window {
     // Normal mode matches Windhawk exactly: hoverRect == pillRect (entire collapsed pill
     // when minimized; entire expanded card when maximized). StripMode adds symmetric padding.
     function syncBlurRegion() {
+        if (win.fullscreenHidden) {
+            screenInfo.setBlurRegion(win, false, 0, 0, 0, 0, 0);
+            return;
+        }
         const isHiddenHoverOnly = win.hoverOnlyMode && !shellHover.hovered && !win.expanded && !win.wisprActive && !ctxMenu.visible && !settingsWindow.visible;
         const activeBlur = Boolean(config.blurEnabled) && !isHiddenHoverOnly && !win.shouldHide && win.visible && !ctxMenu.visible && !maskShrinkTimer.running;
 
@@ -375,6 +380,7 @@ Window {
     onWisprActiveChanged: syncBlurRegion()
     onAiBannerActiveChanged: syncBlurRegion()
     onShouldHideChanged: syncBlurRegion()
+    onVisibleChanged: if (win.visible) syncBlurRegion()
     onEffectiveShapeChanged: syncBlurRegion()
     Connections {
         target: config
@@ -413,7 +419,7 @@ Window {
     readonly property bool shouldHide: !ctxMenu.visible && !settingsWindow.visible
         && (win.userHidden
             || (win.hoverOnlyMode && !shellHover.hovered && !win.expanded)
-            || (fullscreen.active && !shellHover.hovered))
+            || fullscreen.active)
 
     function formatTimeSec(us) {
         const s = Math.max(0, Math.floor(us / 1000000));
@@ -441,7 +447,7 @@ Window {
         HoverHandler {
             id: shellHover
             onHoveredChanged: {
-                if (hovered) {
+                if (hovered && !fullscreen.active) {
                     collapseTimer.stop();
                     maskShrinkTimer.stop();
                     if (config.hoverToOpen) {
