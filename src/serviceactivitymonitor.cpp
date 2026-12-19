@@ -76,11 +76,13 @@ const ServiceRule *matchService(const QString &comm, const QString &cmdline)
         return nullptr;
     }
 
-    // OpenCode leaves a background daemon (`opencode serve --service`) running
-    // after the terminal UI closes. Ignore it so the bubble disappears immediately
-    // when the user closes OpenCode.
-    if (cLow.contains(QLatin1String("opencode")) && aLow.contains(QLatin1String("serve"))
-        && aLow.contains(QLatin1String("--service"))) {
+    // OpenCode leaves background daemons (`opencode serve --service`, `opencode-pty daemon`)
+    // running after the terminal UI closes. Only match the interactive `opencode` CLI/TUI.
+    if (cLow.contains(QLatin1String("opencode"))
+        && (cLow != QLatin1String("opencode")
+            || aLow.contains(QLatin1String("serve"))
+            || aLow.contains(QLatin1String("--service"))
+            || aLow.contains(QLatin1String("daemon")))) {
         return nullptr;
     }
 
