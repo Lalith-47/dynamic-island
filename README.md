@@ -2,6 +2,10 @@
 
 A lightweight, native Qt 6 / QML Dynamic Island overlay built with `LayerShellQt` for **KDE Plasma 6 on Wayland**. It sits centered at the top of your primary display with real KWin backdrop blur, smooth spring/bounce morphing, and click-through input masking.
 
+<p align="center">
+  <img src="docs/demo.gif" alt="Dynamic Island Demo — AI/SSH Bubbles, Completion Pop-Up, Wispr Flow & Hardware Monitor" width="640" />
+</p>
+
 ## Features
 
 ### Core Collapsed Pill
